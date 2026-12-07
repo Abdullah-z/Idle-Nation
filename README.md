@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <div align="center">
 
 # 🌍 Idle Nation
@@ -162,3 +163,6 @@ The full version history lives in the game's main menu and in [`src/changelog.js
 Made with React, Vite and too many spreadsheets in the head. Aurelia is fictional; any resemblance to a real country is a coincidence.
 
 </div>
+=======
+# Idle-Nation
+>>>>>>> 45d2a79e310eca8835146b3c5e18a0ed6913faef
