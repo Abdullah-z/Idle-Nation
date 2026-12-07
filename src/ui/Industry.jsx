@@ -45,7 +45,7 @@ function Chain({ g, act, f }) {
   );
 }
 
-export function IndustryPanel({ g, act }) {
+export function IndustryPanel({ g, act, go }) {
   const F = g.R.fuel || {}, bf = E.buildF(g);
   const f = (k) => F[k]?.factor ?? 1;
   const effects = [
@@ -59,6 +59,13 @@ export function IndustryPanel({ g, act }) {
   const exportInc = [...PROC, ...RAW].reduce((a, k) => a + (F[k]?.expIncome || 0), 0);
   return (
     <div className="stack">
+      {go && (
+        <div className="btns" style={{ marginTop: 0 }}>
+          <button className="btn sm ghost" onClick={() => go('trade')}>🚢 Trade &amp; tariffs →</button>
+          <button className="btn sm ghost" onClick={() => go('projects')}>🏗️ Construction queue →</button>
+          <button className="btn sm ghost" onClick={() => go('research')}>🔬 Tech tree →</button>
+        </div>
+      )}
       <div className="card">
         <h4>Supply chains</h4>
         <div className="muted small">Raw materials come from mines and logging camps. Plants turn them into steel, chemicals, textiles, chips and machinery, which in turn feed construction, factories, farms, cars and clothing. A shortage anywhere slows everything downstream. Anything you cannot make, you import at a premium, as long as ports have capacity.</div>

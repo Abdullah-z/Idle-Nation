@@ -16,13 +16,37 @@ const Stat = ({ label, value, tone, sub }) => (
 const tone = (v, good, bad, invert) => { const x = invert ? -v : v, g2 = invert ? -good : good, b2 = invert ? -bad : bad; return x >= g2 ? 'good' : x <= b2 ? 'bad' : 'warn'; };
 
 // ---------------------------------------------------------------- advisors
-export function AdvisorsPanel({ g, act }) {
+const ADV_TAB = {
+  finance: 'budget',
+  energy: 'energy',
+  health: 'society',
+  education: 'society',
+  defense: 'military',
+  interior: 'city',
+  transport: 'trade',
+  tourism: 'tourism',
+  foreign: 'world',
+  science: 'research',
+};
+function alertTarget(a, g) {
+  if (a.id === 'debt' || a.id === 'imf') return ['debt', 'Debt'];
+  if (a.advisor === 'interior' && (a.id === 'unrest' || a.id === 'approval' || a.id === 'regime')) {
+    return g.gov === 'republic' ? ['politics', 'Politics'] : ['regime', g.gov === 'kingdom' ? 'Crown' : 'Party'];
+  }
+  const t = ADV_TAB[a.advisor];
+  if (!t) return null;
+  const label = t[0].toUpperCase() + t.slice(1);
+  return [t, label];
+}
+
+export function AdvisorsPanel({ g, act, go }) {
   const alerts = E.getAdvisorAlerts(g);
   return (
     <div className="stack">
       {alerts.length === 0 && <div className="card quiet">All quiet. Your advisors have nothing urgent to report.</div>}
       {alerts.map((a) => {
         const adv = E.ADVISORS[a.advisor];
+        const dest = go && alertTarget(a, g);
         return (
           <div key={a.id} className={`card alert ${a.level}`}>
             <div className="alert-head">
@@ -30,7 +54,10 @@ export function AdvisorsPanel({ g, act }) {
               <span className={`pill ${a.level}`}>{a.level}</span>
             </div>
             <p>{a.text}</p>
-            {a.action && <button className="btn sm" onClick={() => act((g2) => E.applyAction(g2, a.action))}>{a.action.label}</button>}
+            <div className="btns" style={{ marginTop: 0 }}>
+              {a.action && <button className="btn sm" onClick={() => act((g2) => E.applyAction(g2, a.action))}>{a.action.label}</button>}
+              {dest && <button className="btn sm ghost" onClick={() => go(dest[0])}>Open {dest[1]} →</button>}
+            </div>
           </div>
         );
       })}
