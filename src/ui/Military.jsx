@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import * as E from '../sim/engine.js';
 import { fmtM, fmtN } from './util.js';
+import { BUILDINGS, TECHS } from '../sim/data.js';
 
 const Bar = ({ v, color = '#5cc8a1' }) => (<div className="bar"><div style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: color }} /></div>);
 
 export function MilitaryPanel({ g, act }) {
   const m = g.mil, CL = E.costLevel(g), w = m.war, foe = w ? w.foe : E.rivalId(), F = foe && E.COUNTRIES[foe];
   const [sure, setSure] = useState(null);
+  const [qty, setQty] = useState({});
   const Q = foe ? E.foeStrength(g, foe) : 0, work = g.cities.reduce((s, c) => s + c.bands[1] + c.bands[2] + c.bands[3], 0);
   return (
     <div className="stack">
@@ -28,19 +30,19 @@ export function MilitaryPanel({ g, act }) {
         </div>
       )}
       <div className="card">
-        <h4>Armed forces</h4>
+        <h4>Armed forces: personnel</h4>
         <div className="grid2">
           <div className="stat"><div className="sl">Defense power</div><div className="sv">{Math.round(g.defense)}</div><div className="ss">threat {Math.round(g.threat)}</div></div>
           <div className="stat"><div className="sl">Upkeep</div><div className="sv">{fmtM(g.R.milUpkeep || 0)}/mo</div><div className="ss">{fmtN(E.personnel(g))} personnel</div></div>
         </div>
         <div className="row"><span className="lab wide">Readiness</span><Bar v={m.ready / 100} color={m.ready > 60 ? '#5cc8a1' : '#e8c15a'} /><b className="num">{Math.round(m.ready)}</b></div>
-        <div className="muted small">Readiness follows the defense budget. Units only fight at full strength when ready. Power also comes from bases, the defense budget and mega-projects.</div>
+        <div className="muted small">Recruit soldiers, sailors and airmen here; buy or build their tanks, ships and aircraft in the Arsenal card below. Both add defense power. Readiness follows the defense budget. Units only fight at full strength when ready. Power also comes from bases, the defense budget and mega-projects.</div>
         <label className="row small"><input type="checkbox" checked={m.conscript} onChange={() => act((g2) => E.toggle(g2, 'conscript'))} /> Conscription: forces cost 25% less to keep, but young people resent it (approval −)</label>
         {E.UIDS.map((k) => {
           const U = E.UNITS[k], why = E.canRecruit(g, k), c = E.cost(k, CL);
           return (
             <div className="build" key={k}>
-              <div><b>{U.icon} {U.name}</b> <span className="muted">×{m.u[k].toFixed(m.u[k] % 1 ? 1 : 0)} · power {U.power} · upkeep {fmtM(U.up * Math.max(0.85, CL))}/mo</span><div className="muted small">{U.desc} {fmtN(U.men)} personnel.</div>{why && <div className="small warn-t">{why}</div>}</div>
+              <div><b>{U.icon} {U.name}</b> <span className="muted">×{Math.round(m.u[k])} · power {U.power} · upkeep {fmtM(U.up * Math.max(0.85, CL))}/mo</span><div className="muted small">{U.desc} {fmtN(U.men)} personnel.</div>{why && <div className="small warn-t">{why}</div>}</div>
               <div className="btns" style={{ margin: 0 }}>
                 <button className="btn sm" disabled={!!why || g.treasury < c} onClick={() => act((g2) => E.recruit(g2, k, CL))}>Recruit {fmtM(c)}</button>
                 <button className="btn sm ghost" disabled={m.u[k] < 1} onClick={() => act((g2) => E.disband(g2, k))}>Disband</button>
@@ -49,6 +51,41 @@ export function MilitaryPanel({ g, act }) {
           );
         })}
         <div className="muted small">Personnel are capped at 5% of the working-age population ({fmtN(E.personnel(g))} of {fmtN(work * 0.05)}).</div>
+      </div>
+      <div className="card">
+        <h4>Arsenal</h4>
+        <div className="muted small">Equipment adds defense power on top of your brigades. Import it at a {Math.round((E.IMPORT_MARKUP - 1) * 100)}% premium ({Math.round((E.WAR_MARKUP - 1) * 100)}% in wartime), or build plants and make it at home for about {Math.round(E.LOCAL_SHARE * 100)}% of the price. Home production eats steel, chips, machinery and chemicals from your supply chains.</div>
+        {E.EIDS.map((k) => {
+          const Q = E.EQUIP[k], why = E.canBuyEq(g, k), n = E.plants(g, Q.maker), L = m.lines[k] || { on: false, target: 0 }, cap = E.lineCap(g, k), act2 = E.lineActive(g, k), mf = E.lineFactor(g, k);
+          const price = E.eqCost(k, CL, !!w), mk = BUILDINGS[Q.maker];
+          const maxQ = Math.max(1, Math.min(100, Q.max ? Q.max - (m.eq[k] || 0) : 100, Math.floor(g.treasury / price) || 1)), q = Math.max(1, Math.min(maxQ, qty[k] || 1));
+          return (
+            <div key={k} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+              <div className="row between"><b>{Q.icon} {Q.name}</b><span className="num"><b>{m.eq[k] || 0}</b> <span className="muted small">in service · power {Q.power} each · upkeep {fmtM(Q.up * Math.max(0.85, CL))}/mo</span></span></div>
+              <div className="muted small">{Q.desc} {fmtN(Q.men)} personnel each.</div>
+              <div className="btns" style={{ marginTop: 4 }}>
+                <input type="range" min="1" max={maxQ} value={q} onChange={(e) => setQty({ ...qty, [k]: +e.target.value })} style={{ flex: '1 1 110px', minWidth: 90 }} aria-label={`Quantity of ${Q.name}`} />
+                <b className="num" style={{ alignSelf: 'center', minWidth: 28, textAlign: 'right' }}>×{q}</b>
+                <button className="btn sm" disabled={!!why || g.treasury < price} title={why || ''} onClick={() => act((g2) => E.buyEqN(g2, k, q, CL))}>Import {fmtM(price * q)}</button>
+                <button className="btn sm ghost" disabled={(m.eq[k] || 0) < 1} onClick={() => act((g2) => E.sellEqN(g2, k, Math.min(q, m.eq[k] || 0), CL))}>Sell {Math.min(q, m.eq[k] || 0) || ''}</button>
+                {why && <span className="muted small" style={{ alignSelf: 'center' }}>{why}</span>}
+              </div>
+              <div className="small" style={{ marginTop: 4 }}>
+                {n > 0 ? (
+                  <>
+                    <span className="muted">{n} × {mk.name.toLowerCase()} · up to {(cap).toFixed(cap < 1 ? 2 : 1)}/mo · home price {fmtM(E.eqLocalCost(k, CL))} · materials {Math.round(mf * 100)}%</span>
+                    <div className="btns" style={{ marginTop: 4 }}>
+                      <button className={'btn sm ' + (L.on ? '' : 'ghost')} onClick={() => act((g2) => E.setLine(g2, k, { on: !L.on }))}>{L.on ? (act2 ? 'Producing' : 'Idle') : 'Production off'}</button>
+                      <button className="btn sm ghost" onClick={() => act((g2) => E.setLine(g2, k, { target: L.target - 5 }))}>−5</button>
+                      <span className="num" style={{ alignSelf: 'center' }}>build up to {L.target}</span>
+                      <button className="btn sm ghost" onClick={() => act((g2) => E.setLine(g2, k, { target: L.target + 5 }))}>+5</button>
+                    </div>
+                  </>
+                ) : <span className="muted">No {mk.name.toLowerCase()} yet: build one in a city to make these at home{mk.tech && !g.techs[mk.tech] ? ` (needs ${TECHS[mk.tech].name})` : ''}.</span>}
+              </div>
+            </div>
+          );
+        })}
       </div>
       {!w && ['tessaly', 'solmar'].map((id) => {
         const C = E.COUNTRIES[id], rival = id === E.rivalId(), Qn = E.foeStrength(g, id), left = E.PROVINCES.filter((p) => p.nation === id && !g.territory.annexed.includes(p.id));

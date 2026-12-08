@@ -9,7 +9,7 @@
 ![Single file](https://img.shields.io/badge/build-single%20HTML%20file-5cc8a1)
 ![Backend](https://img.shields.io/badge/backend-none-lightgrey)
 
-_It runs in your browser, saves automatically, and keeps going while you are away._
+*It runs in your browser, saves automatically, and keeps going while you are away.*
 
 </div>
 
@@ -23,30 +23,27 @@ The whole simulation is plain JavaScript with a seeded random number generator, 
 
 ## Highlights
 
-|                           |                                                                                                                                            |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 🏙️ **Cities and map**     | Build and upgrade districts, roads, rail, ports and airports across an interactive map with provinces, islands and neighbouring countries. |
-| 🏭 **Supply chains**      | Mines and plants make steel, chemicals, textiles, microchips and machinery. A shortage in one slows everything downstream.                 |
-| ⚡ **Energy and climate** | Coal, oil, gas, nuclear, wind, solar and hydro. Fuel deposits deplete, grids overload, and disasters strike.                               |
-| 💱 **Trade and money**    | Import and export dozens of materials, free-trade deals and embargoes, a floating crown exchange rate, inflation and bank crises.          |
-| 🏛️ **Three governments**  | Republic, Kingdom or Planned state, each with its own rules for how you rule and how you fall.                                             |
-| 🪖 **War and conquest**   | Limited, province and total war goals, supply lines, garrisons and occupation unrest.                                                      |
-| 💳 **Sovereign debt**     | Bonds, credit ratings from CCC to AAA, IMF programmes and the risk of default.                                                             |
-| 🚀 **Space programme**    | Satellites, a spaceport, the Moon and Mars.                                                                                                |
-| 🏆 **Legacy**             | Achievements and a legacy grade that scores your whole rule.                                                                               |
+| | |
+|---|---|
+| 🏙️ **Cities and map** | Build and upgrade districts, roads, rail, ports and airports across an interactive map with provinces, islands and neighbouring countries. |
+| 🏭 **Supply chains** | Mines and plants make steel, chemicals, textiles, microchips and machinery. A shortage in one slows everything downstream. |
+| ⚡ **Energy and climate** | Coal, oil, gas, nuclear, wind, solar and hydro. Fuel deposits deplete, grids overload, and disasters strike. |
+| 💱 **Trade and money** | Import and export dozens of materials, free-trade deals and embargoes, a floating crown exchange rate, inflation and bank crises. |
+| 🏛️ **Three governments** | Republic, Kingdom or Planned state, each with its own rules for how you rule and how you fall. |
+| 🪖 **War and conquest** | Limited, province and total war goals, supply lines, garrisons and occupation unrest. |
+| 💳 **Sovereign debt** | Bonds, credit ratings from CCC to AAA, IMF programmes and the risk of default. |
+| 🚀 **Space programme** | Satellites, a spaceport, the Moon and Mars. |
+| 🏆 **Legacy** | Achievements and a legacy grade that scores your whole rule. |
 
 ## Three ways to rule
 
 ### 🏛️ Republic
-
 A parliament of 100 seats with a coalition, bills, lobbying and a cabinet. Reforms, tax changes and wars need votes. Elections can be switched on or off at the start; with them off, approval is only a statistic. Watch for no-confidence motions, impeachment and coups.
 
 ### 👑 Kingdom
-
 You rule by decree, but four noble houses hold the land and the swords. Keep them loyal with grants and feasts, crush or buy off revolts, and secure an heir through a royal marriage. Heirs have traits, children need regencies, and an heirless king means civil war. **Legitimacy** is your lifeline.
 
 ### ☭ Planned state
-
 A one-party state with **five-year plans**: quotas for cement, steel, chemicals, textiles, chips and machinery. Meet them for bonuses, miss them and face purges. Shortages feed a **black market**, police and militia push it back, and three party factions (hardliners, reformers and the army) can remove you.
 
 ## Supply chains
@@ -79,7 +76,7 @@ A plant runs at the speed of its scarcest input. If you cannot make something, y
 ## Getting started
 
 ```bash
-git clone https://github.com/Abdullah-z/Idle-Nation
+git clone <your-repo-url>
 cd idle-nation
 npm install
 npm run dev

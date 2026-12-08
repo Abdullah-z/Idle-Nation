@@ -44,7 +44,7 @@ export function societyTick(g, dt, ctx) {
     const G = clamp((ARCH_GINI[c.arch] ?? 0.36) + 0.35 * ((d.unemp || 0) - 0.08) - 0.12 * (c.edu - 0.45) - 0.12 * pg - 0.06 * (g.budget.welfare - 1) - 0.1 * mw - 4 * ubi, 0.2, 0.68);
     const sg = sigmaOfGini(G), mu = Math.log(pcc) - (sg * sg) / 2;
     const p = Phi((Math.log(line) - mu) / sg);
-    const police = 0.17 * clamp(g.budget.interior, 0, 1.8) + 0.06 * Math.min(2, c.buildings.police || 0) - megaEff(g, 'crime', c.id) + (ctx.interior || 0) * 0.12;
+    const police = 0.17 * clamp(g.budget.interior, 0, 1.8) + 0.06 * Math.min(2, c.buildings.police || 0) - megaEff(g, 'crime', c.id) + (ctx.interior || 0) * 0.12 + (ctx.crimeCut || 0);
     const tgt = clamp(0.09 + 0.7 * p + 0.8 * Math.max(0, (d.unemp || 0) - 0.05) + 1.0 * Math.max(0, G - 0.3) + 0.25 * g.corruption + 0.12 * (c.bands[1] / Math.max(1, d.pop) - 0.17) - police - 0.002 * (c.happiness - 55) + 0.0016 * (c.occ || 0) + 0.06 * clamp((g.stats.gdpPc - 9000) / 25000, 0, 1) + 0.03 * Math.max(0, Math.log10(Math.max(1, d.pop) / 1e6)), 0.06, 0.9);
     c.crime = c.crime == null ? tgt : c.crime + (tgt - c.crime) * em(0.08);
     c.gini = G; c.pov = p;

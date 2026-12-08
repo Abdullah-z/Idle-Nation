@@ -4,13 +4,14 @@ import { GIDS, GAMES, metFrac, reqs, bidFee, winChance } from './hosting.js';
 import { PROVINCES } from './geo.js';
 import { PROGRAMS, SIDS, isDone, unlocked } from './space.js';
 import { debtGDP, rating, bondYield, imfAvailable, marketOpen, interest } from './debt.js';
-import { rivalId, foeStrength, canRecruit, cost as milCost, rawPower } from './military.js';
+import { rivalId, foeStrength, canRecruit, cost as milCost, rawPower, EQUIP, canBuyEq, eqCost, plants as armsPlants } from './military.js';
 import { COUNTRIES } from './world.js';
 import { planProgress, planPace } from './regime.js';
 import { DEFENSE, hazards, defCost, KINDS, riskMult } from './disasters.js';
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
+const BUILDINGS_NAME = (H, d) => (H.B[d]?.name || d).toLowerCase();
 export function extraAdvice(g, add, H) {
   const { fmtM, canQueue, cost, B, upCost, cityById } = H;
   if (g.reg && (g.gov === 'kingdom' || g.gov === 'socialist')) {
@@ -100,7 +101,27 @@ export function extraAdvice(g, add, H) {
   if (g.host && g.tick > 24) {
     for (const id of H.GIDS) {
       const st = g.host.st[id], G = H.GAMES[id];
-      if (st.state === 'prep' && st.left < 30 && H.metFrac(g, id) < 1) add('tourism', st.left < 14 ? 'warn' : 'info', 'host:' + id, `The ${G.name} opens in ${Math.ceil(st.left)} months and we still lack: ${H.reqs(g, id).filter((r) => !r.ok).map((r) => r.label.split(' (')[0].toLowerCase()).join(', ')}.`);
+      if (st.state === 'prep' && H.metFrac(g, id) < 1) {
+        const sev = st.left < 14 ? 'critical' : 'warn';
+        const queuedN = (defId) => g.projects.filter((p) => p.kind === 'building' && p.defId === defId).length;
+        const pick = (defs) => { // first buildable option, in the biggest city that can take it and has none queued
+          for (const d of defs) { const c = [...g.cities].sort((a, b) => b.d.pop - a.d.pop).find((x) => !H.canQueue(d, x.id) && !g.projects.some((p) => p.kind === 'building' && p.defId === d && p.cityId === x.id)); if (c) return { d, c }; }
+          return null;
+        };
+        for (const r of H.reqs(g, id).filter((x) => !x.ok)) {
+          const lab = r.label.split(' (')[0], short = r.need - r.have;
+          let opts = [], per = 1, have = r.have;
+          if (lab.startsWith('Sports venues')) { opts = ['stadium', 'sports']; have += queuedN('stadium') * 3 + queuedN('sports'); }
+          else if (lab.startsWith('Metro')) { opts = ['metro']; have += queuedN('metro'); }
+          else if (lab.startsWith('Airports')) { opts = ['airport']; have += queuedN('airport'); }
+          else if (lab.startsWith('Tourist beds')) { opts = ['hotel']; per = 30000; have += queuedN('hotel') * 30000; }
+          else if (lab.startsWith('Expo')) { opts = ['convention']; have += queuedN('convention'); }
+          const left = r.need - have, pk = left > 0 ? pick(opts) : null;
+          const what = lab === 'Tourist beds' ? `${Math.max(0, Math.round(short / 1000))}k more tourist beds` : `${short} more ${lab.toLowerCase().replace('sports venues', 'sports venue' + (short > 1 ? 's' : '')).replace('airports', 'airport').replace('metro system', 'metro system')}`;
+          if (left <= 0) add('tourism', 'info', `hostq:${id}:${lab}`, `The ${G.name}: the ${lab.toLowerCase()} we need is already under construction. Keep the projects funded; it opens in ${Math.ceil(st.left)} months.`);
+          else add('tourism', sev, `host:${id}:${lab}`, `The ${G.name} opens in ${Math.ceil(st.left)} months and we still need ${what}.${pk ? '' : ' No city can take one right now; check the requirements or free a project slot.'}`, pk ? { label: `Build ${BUILDINGS_NAME(H, pk.d)} in ${pk.c.name} (${fmtM(H.cost(pk.d))})`, type: 'building', defId: pk.d, cityId: pk.c.id } : null);
+        }
+      }
     }
     const ready = H.GIDS.find((id) => g.host.st[id].state === 'idle' && g.host.cool[id] <= 0 && g.stats.gdpPc >= H.GAMES[id].gdpPc && H.metFrac(g, id) >= 0.75 && g.treasury > H.bidFee(g, id, H.CL) * 8);
     if (ready) add('tourism', 'info', 'hostbid:' + ready, `We could bid for the ${H.GAMES[ready].name}. ${Math.round(H.winChance(g, ready) * 100)}% chance of winning; it would lift tourism for years.`, { label: `Submit bid (${fmtM(H.bidFee(g, ready, H.CL))})`, type: 'hostbid', id: ready });
@@ -123,6 +144,13 @@ export function extraAdvice(g, add, H) {
     }
     if (R.milUpkeep > 0.14 * R.revenue) add('finance', 'info', 'milcost', `The armed forces cost ${fmtM(R.milUpkeep)} a month, ${Math.round((R.milUpkeep / Math.max(1, R.revenue)) * 100)}% of revenue.`);
     if (ml.ready < 35 && H.rawPower(g) > 10) add('defense', 'info', 'ready', `Readiness is only ${Math.round(ml.ready)}. Units fight poorly without a defense budget behind them.`);
+    { // equipment: import now or build the plants to make it
+      const foe2 = ml.war?.foe || rivalId(), Q2 = foe2 ? foeStrength(g, foe2) : 0, gap = Q2 - g.defense, CLx = H.CL ?? 1;
+      if (foe2 && gap > 0 && (ml.war || g.world.c[foe2].rel < -10)) {
+        const kit = ['jet', 'tank', 'drone', 'sam'].filter((k) => !canBuyEq(g, k)).sort((a, b) => eqCost(a, CLx, !!ml.war) / EQUIP[a].power - eqCost(b, CLx, !!ml.war) / EQUIP[b].power)[0];
+        if (kit) add('defense', ml.war ? 'warn' : 'info', 'arms', `Our defense trails ${H.COUNTRIES[foe2].name} by about ${Math.round(gap)} points. Equipment helps fast: ${EQUIP[kit].name.toLowerCase()} can be imported now at a premium, or built cheaper at home once we own the plant.${armsPlants(g, EQUIP[kit].maker) ? '' : ' Our ' + EQUIP[kit].maker.replace(/works|plant/, ' plant') + ' is not built yet.'}`, { label: `Import ${EQUIP[kit].name.toLowerCase()} (${fmtM(eqCost(kit, CLx, !!ml.war))} each)`, type: 'arms', key: kit });
+      }
+    }
   }
 
   // ---------- climate and disasters

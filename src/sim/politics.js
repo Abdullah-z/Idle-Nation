@@ -43,6 +43,17 @@ export const REFORMS = {
   press: { name: 'Press freedom act', pc: 20, cost: 0, eff: { corrupt: -0.05 }, fac: { liberals: 22, nats: -10 }, desc: 'A free press exposes graft. Corruption −5 points.' },
   border: { name: 'Border security act', pc: 20, cost: 0, eff: { immigMult: -0.5, threat: -3 }, fac: { nats: 28, liberals: -22, business: -5 }, desc: 'Immigration halved, threat −3.' },
   ubi: { name: 'Universal basic income', pc: 35, cost: 0, eff: { happyNat: 4, ubi: 0.012 }, fac: { labor: 22, liberals: 8, business: -18 }, desc: 'Costs 1.2% of GDP a month. Happiness +4.' },
+  fueltax: { name: 'Fuel tax', pc: 25, cost: 0, eff: { oilUse: 0.12 }, fac: { greens: 18, business: -10, nats: -8, labor: -6 }, desc: 'Dearer petrol: oil use −12%. Drivers and hauliers grumble.' },
+  transitsub: { name: 'Public transport subsidy', pc: 20, cost: 300, eff: { oilUse: 0.08, happyNat: 0.5 }, fac: { greens: 18, labor: 10, business: -5 }, desc: 'Cheap fares: oil use −8%, happiness +0.5. Costs $300M.' },
+  evsub: { name: 'Electric car subsidy', pc: 25, cost: 500, eff: { oilUse: 0.1, poll: -0.08 }, fac: { greens: 14, business: 6, labor: -4 }, desc: 'Oil use −10%, pollution −8%. Costs $500M.' },
+  carbontax: { name: 'Carbon tax', pc: 30, cost: 0, eff: { poll: -0.15, oilUse: 0.06, outNat: -0.004 }, fac: { greens: 26, business: -18, nats: -6 }, desc: 'Pollution −15%, oil use −6%, output −0.4%.' },
+  rdcredit: { name: 'R&D tax credit', pc: 20, cost: 0, eff: { rpPct: 0.08 }, fac: { business: 14, liberals: 6, labor: -4 }, desc: 'Research points +8%.' },
+  apprentice: { name: 'Apprenticeship scheme', pc: 20, cost: 250, eff: { eduT: 0.04, outNat: 0.004 }, fac: { labor: 12, business: 8 }, desc: 'Education target +0.04, output +0.4%. Costs $250M.' },
+  uhc: { name: 'Universal healthcare', pc: 35, cost: 800, eff: { healthT: 0.06, happyNat: 1.5 }, fac: { labor: 18, liberals: 14, business: -14 }, desc: 'Health target +0.06, happiness +1.5. Costs $800M.' },
+  antitrust: { name: 'Anti-trust law', pc: 25, cost: 0, eff: { corrupt: -0.03, outNat: -0.004 }, fac: { liberals: 12, labor: 8, business: -14 }, desc: 'Breaks up cartels: corruption −3 points, output −0.4%.' },
+  sez: { name: 'Special economic zones', pc: 25, cost: 0, eff: { outNat: 0.012, corrupt: 0.02 }, fac: { business: 18, labor: -10, greens: -8 }, desc: 'Tax-free export zones: output +1.2%, corruption +2 points.' },
+  conscript: { name: 'Conscription', pc: 20, cost: 0, eff: { defense: 12, happyNat: -1 }, fac: { nats: 22, liberals: -18, labor: -6 }, desc: 'Defense power +12, happiness −1.' },
+  policing: { name: 'Community policing', pc: 20, cost: 200, eff: { crime: 0.04 }, fac: { liberals: 8, nats: 8, labor: 6 }, desc: 'Crime −4 points. Costs $200M.' },
   freeuni: { name: 'Free university', pc: 25, cost: 600, eff: { happyNat: 1.5, outNat: 0.008 }, fac: { liberals: 20, labor: 10 }, desc: 'Skills lift output +0.8%. Costs $600M.' },
 };
 export const reformEff = (g, key) => {

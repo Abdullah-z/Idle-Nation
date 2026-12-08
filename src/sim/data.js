@@ -104,6 +104,12 @@ export const BUILDINGS = {
   substation: { name: 'Smart substations', cost: 80, months: 8, jobs: 1000, max: 2, tech: 'digital', eff: { energySave: 0.06 }, desc: 'Cuts this city\u2019s power demand by 6%.' },
   metro: { name: 'Metro system', cost: 260, months: 24, jobs: 5000, max: 1, minPop: 1200000, eff: { outCity: 0.03, happyCity: 2, pollCity: -0.05 }, tour: { appeal: 0.2, cap: 0 }, desc: 'City output +3%, happiness +2, pollution −5%.' },
   brt: { name: 'Bus rapid transit', cost: 60, months: 9, jobs: 2500, max: 1, minPop: 400000, eff: { outCity: 0.01, happyCity: 1, pollCity: -0.03 }, desc: 'Cheap, fast city transport.' },
+  tram: { name: 'Tram and light rail', cost: 90, months: 10, jobs: 3000, max: 1, minPop: 250000, tech: 'transit', eff: { happyCity: 1, pollCity: -0.04 }, desc: 'Cuts car use here by 7%, so less oil. Happiness +1, pollution −4%.' },
+  coach: { name: 'Intercity coach terminal', cost: 35, months: 6, jobs: 1500, max: 1, minPop: 150000, tech: 'transit', eff: { pollCity: -0.02 }, desc: 'Cheap express coaches to other cities. Cuts car use here by 5%.' },
+  hsrhub: { name: 'High-speed rail hub', cost: 320, months: 26, jobs: 6000, max: 1, minPop: 800000, tech: 'maglev', eff: { outCity: 0.015, happyCity: 1, pollCity: -0.05 }, tour: { appeal: 0.25, cap: 0 }, desc: 'Fast intercity trains. Cuts car use here by 10% and every railway out of this city counts double.' },
+  tankworks: { name: 'Armoured vehicle plant', cost: 180, months: 14, jobs: 5000, poll: 2, use: 40000, desc: 'Builds 2.5 tanks and 1 air-defence battery a month from steel and machinery. Cheaper than importing. Switch lines on in the Military tab.' },
+  aircraftplant: { name: 'Aircraft plant', cost: 420, months: 22, jobs: 7000, poll: 1, use: 90000, tech: 'aviation', desc: 'Builds a fighter jet and 4 drones a month from steel, chips and machinery. Switch lines on in the Military tab.' },
+  missileworks: { name: 'Missile works', cost: 300, months: 18, jobs: 4000, poll: 2, use: 60000, tech: 'rockets', desc: 'Builds 6 missiles a month from chemicals and steel. Switch the line on in the Military tab.' },
   // ---- tourism
   hotel: { name: 'Hotel district', cost: 70, months: 8, jobs: 6000, max: 4, tour: { appeal: 0.3, cap: 30000 }, desc: 'Beds for 30k visitors a month.' },
   beachresort: { name: 'Beach resort complex', cost: 160, months: 14, jobs: 9000, max: 3, coastal: true, tour: { appeal: 1.2, cap: 45000 }, desc: 'Beds for 45k visitors and a big draw. Coastal only.' },
@@ -131,8 +137,8 @@ export const BUILDINGS = {
 
 const CAT = {
   social: ['housing', 'school', 'hospital', 'university', 'clinic', 'college', 'library', 'park', 'sports', 'police', 'fire', 'tower', 'barracks'],
-  economy: ['farm', 'factory', 'carplant', 'steelworks', 'chemplant', 'textilemill', 'chipfab', 'machineworks', 'techpark', 'mall', 'indpark', 'logistics', 'bankhq', 'datacenter', 'lab', 'foodplant', 'coldstore', 'fishing', 'greenhouse', 'shipyard', 'recycling'],
-  transport: ['port', 'airport', 'metro', 'brt', 'substation'],
+  economy: ['farm', 'tankworks', 'aircraftplant', 'missileworks', 'factory', 'carplant', 'steelworks', 'chemplant', 'textilemill', 'chipfab', 'machineworks', 'techpark', 'mall', 'indpark', 'logistics', 'bankhq', 'datacenter', 'lab', 'foodplant', 'coldstore', 'fishing', 'greenhouse', 'shipyard', 'recycling'],
+  transport: ['port', 'airport', 'metro', 'brt', 'tram', 'coach', 'hsrhub', 'substation'],
   tourism: ['hotel', 'beachresort', 'skiresort', 'themepark', 'marina', 'museum', 'natpark'],
 };
 for (const k in BUILDINGS) {
@@ -189,9 +195,63 @@ export const TECHS = {
   biotech: { name: 'Biotechnology', cost: 220, req: ['medicine'], desc: 'Health target +0.08.', bonus: { healthT: 0.08 } },
   ai: { name: 'Artificial Intelligence', cost: 300, req: ['digital', 'education'], desc: 'National output +2%. Unlocks the AI institute.', bonus: { outNat: 0.02 } },
   semiconductors: { name: 'Semiconductor Fabrication', cost: 220, req: ['digital'], desc: 'Unlocks the semiconductor fab: home-made microchips.', bonus: {} },
+  rockets: { name: 'Rocketry', cost: 200, req: ['automation'], desc: 'Unlocks missile works and missiles.', bonus: {} },
+  navalair: { name: 'Carrier Aviation', cost: 300, req: ['aviation', 'automation'], desc: 'Lets shipyards build aircraft carriers.', bonus: {} },
+  stealth: { name: 'Stealth Aircraft', cost: 280, req: ['aviation', 'advmaterials'], desc: 'Defense power +8.', bonus: { defense: 8 } },
   space: { name: 'Orbital Launch Systems', cost: 380, req: ['automation', 'digital'], desc: 'Unlocks the Spaceport.', bonus: {} },
+  // ---- transport and oil
+  transit: { name: 'Urban Transit Engineering', cost: 90, req: ['logistics'], desc: 'Unlocks tram networks and intercity coach terminals. Oil use −3%.', bonus: { oilUse: 0.03 } },
+  hybrid: { name: 'Hybrid Engines', cost: 80, req: ['logistics'], desc: 'Oil use −6%.', bonus: { oilUse: 0.06 } },
+  biofuel: { name: 'Biofuels', cost: 100, req: ['farming'], desc: 'Oil use −7%, farm output +5%.', bonus: { oilUse: 0.07, farm: 0.05 } },
+  ev: { name: 'Electric Vehicles', cost: 170, req: ['storage', 'hybrid'], desc: 'Oil use −15%. Cars charge on the grid instead.', bonus: { oilUse: 0.15 } },
+  hydrogen: { name: 'Hydrogen Economy', cost: 240, req: ['storage', 'pv2'], desc: 'Oil use −8%, power output +4%.', bonus: { oilUse: 0.08, m_powerMult: 0.04 } },
+  aviation: { name: 'Aviation Efficiency', cost: 110, req: ['logistics'], desc: 'Airport income +25%.', bonus: { air: 0.25 } },
+  autofreight: { name: 'Autonomous Freight', cost: 260, req: ['ai', 'logistics'], desc: 'Transport links +25% capacity, oil use −5%.', bonus: { link: 0.25, oilUse: 0.05 } },
+  // ---- energy and environment
+  efficiency: { name: 'Energy Efficiency Standards', cost: 70, desc: 'Power demand −6%.', bonus: { energySave: 0.06 } },
+  smartmeter: { name: 'LED and Smart Metering', cost: 90, req: ['digital'], desc: 'Power demand −5%.', bonus: { energySave: 0.05 } },
+  scrubbers: { name: 'Clean Coal Scrubbers', cost: 80, desc: 'Pollution −10%.', bonus: { poll: -0.1 } },
+  ccs: { name: 'Carbon Capture', cost: 200, req: ['scrubbers'], desc: 'Pollution a further −12%.', bonus: { poll: -0.12 } },
+  hvdc: { name: 'HVDC Transmission', cost: 140, req: ['smartgrid'], desc: 'Transmission losses cut a further 25%.', bonus: { lossCut: 0.25 } },
+  // ---- industry and trade
+  deepdrill: { name: 'Deep Drilling', cost: 90, desc: 'Mines, wells and quarries produce +15%.', bonus: { m_mineMult: 0.15 } },
+  automine: { name: 'Automated Mining', cost: 160, req: ['automation', 'deepdrill'], desc: 'Mining output a further +20%.', bonus: { m_mineMult: 0.2 } },
+  circular: { name: 'Circular Economy', cost: 110, desc: 'Mining output +5%, pollution −6%.', bonus: { m_mineMult: 0.05, poll: -0.06 } },
+  additive: { name: 'Additive Manufacturing', cost: 170, req: ['automation'], desc: 'Factory output +10%.', bonus: { m_goodsMult: 0.1 } },
+  advmaterials: { name: 'Advanced Materials', cost: 200, req: ['robotics'], desc: 'Factory output +10%, exports +4%.', bonus: { m_goodsMult: 0.1, m_exportMult: 0.04 } },
+  containers: { name: 'Containerisation', cost: 90, desc: 'Exports +6%, import prices −4%.', bonus: { m_exportMult: 0.06, m_importPriceMult: -0.04 } },
+  tradelaw: { name: 'International Trade Law', cost: 80, desc: 'Import prices −5%.', bonus: { m_importPriceMult: -0.05 } },
+  fintech: { name: 'Financial Technology', cost: 140, req: ['digital'], desc: 'Services output +6%.', bonus: { m_serviceMult: 0.06 } },
+  hospitality: { name: 'Hospitality Standards', cost: 80, desc: 'Tourism income +10%.', bonus: { tour: 0.1 } },
+  // ---- food, health, education
+  irrigation: { name: 'Irrigation Networks', cost: 60, desc: 'Farm output +12%.', bonus: { farm: 0.12 } },
+  cropgen: { name: 'Crop Genetics', cost: 150, req: ['farming', 'biotech'], desc: 'Farm output +25%.', bonus: { farm: 0.25 } },
+  coldchain: { name: 'Cold Chain Logistics', cost: 90, req: ['logistics'], desc: 'Food output +6% as less spoils.', bonus: { m_foodMult: 0.06 } },
+  sanitation: { name: 'Clean Water and Sanitation', cost: 60, desc: 'Health target +0.05, deaths −4%.', bonus: { healthT: 0.05, m_deathMult: -0.04 } },
+  telemed: { name: 'Telemedicine', cost: 130, req: ['digital', 'medicine'], desc: 'Health target +0.05.', bonus: { healthT: 0.05 } },
+  genomics: { name: 'Genomic Medicine', cost: 260, req: ['biotech', 'ai'], desc: 'Health target +0.06, deaths −5%.', bonus: { healthT: 0.06, m_deathMult: -0.05 } },
+  elearning: { name: 'E-Learning', cost: 100, req: ['digital'], desc: 'Education target +0.06.', bonus: { eduT: 0.06 } },
+  stem: { name: 'STEM Academies', cost: 150, req: ['education'], desc: 'Education target +0.05, research +8%.', bonus: { eduT: 0.05, rpPct: 0.08 } },
+  // ---- security and science
+  forensics: { name: 'Forensic Science', cost: 100, req: ['digital'], desc: 'Crime −4 points.', bonus: { crime: 0.04 } },
+  cyber: { name: 'Cybersecurity', cost: 150, req: ['digital'], desc: 'Crime −3 points, corruption −3 points.', bonus: { crime: 0.03, corruption: -0.03 } },
+  doctrine: { name: 'Combined Arms Doctrine', cost: 120, desc: 'Defense power +8.', bonus: { defense: 8 } },
+  drones: { name: 'Drone Warfare', cost: 200, req: ['ai'], desc: 'Defense power +14.', bonus: { defense: 14 } },
+  missiledef: { name: 'Missile Defence', cost: 260, req: ['drones', 'space'], desc: 'Defense power +18.', bonus: { defense: 18 } },
+  labnet: { name: 'Research Networks', cost: 100, desc: 'Research +10%.', bonus: { rpPct: 0.1 } },
+  supercompute: { name: 'Supercomputing', cost: 280, req: ['ai', 'semiconductors'], desc: 'Research +12%, national output +1%.', bonus: { rpPct: 0.12, outNat: 0.01 } },
   quantum: { name: 'Quantum Computing', cost: 520, req: ['ai'], desc: 'Research +15% and national output +2%.', bonus: { rpPct: 0.15, outNat: 0.02 } },
 };
+
+export const TECH_BRANCHES = {
+  energy: ['solar', 'wind', 'hydro', 'geothermal', 'storage', 'pv2', 'offshore', 'smartgrid', 'fusion', 'nuclear', 'efficiency', 'smartmeter', 'scrubbers', 'ccs', 'hvdc', 'hydrogen'],
+  transport: ['logistics', 'maglev', 'transit', 'hybrid', 'biofuel', 'ev', 'aviation', 'autofreight', 'space'],
+  industry: ['automation', 'robotics', 'semiconductors', 'deepdrill', 'automine', 'circular', 'additive', 'advmaterials', 'containers', 'tradelaw', 'fintech', 'hospitality'],
+  society: ['farming', 'irrigation', 'cropgen', 'coldchain', 'medicine', 'sanitation', 'telemed', 'biotech', 'genomics', 'education', 'elearning', 'stem'],
+  state: ['digital', 'forensics', 'cyber', 'doctrine', 'drones', 'rockets', 'navalair', 'stealth', 'missiledef', 'ai', 'labnet', 'supercompute', 'quantum'],
+};
+for (const b in TECH_BRANCHES) for (const id of TECH_BRANCHES[b]) if (TECHS[id]) TECHS[id].branch = b;
+for (const id in TECHS) TECHS[id].branch ||= 'state';
 
 export const MINISTRIES = {
   health: { name: 'Health', icon: '🩺', perCap: 6.2, bias: 'Always asks for more hospitals.', effect: 'Drives health and life expectancy.' },

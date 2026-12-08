@@ -416,14 +416,21 @@ export function EnergyPanel({ g, act }) {
 }
 
 // ---------------------------------------------------------------- research
+const BRANCH_NAMES = { all: 'All', energy: '⚡ Energy', transport: '🚆 Transport', industry: '🏭 Industry', society: '🩺 Society', state: '🏛️ State & science' };
 export function ResearchPanel({ g, act }) {
+  const [branch, setBranch] = React.useState('all');
+  const [hideDone, setHideDone] = React.useState(true);
+  const ids = Object.keys(TECHS).filter((id) => (branch === 'all' || TECHS[id].branch === branch) && !(hideDone && g.techs[id])).sort((a, b) => TECHS[a].cost - TECHS[b].cost);
+  const done = Object.keys(g.techs).length, total = Object.keys(TECHS).length;
   return (
     <div className="stack">
       <div className="card">
         <div className="row between"><h4>Research points</h4><b className="num">{g.rp.toFixed(0)} RP</b></div>
-        <div className="muted small">+{g.stats.rpRate.toFixed(1)} per month. Raise science funding and build universities and tech parks.</div>
+        <div className="muted small">+{g.stats.rpRate.toFixed(1)} per month. Raise science funding and build universities and tech parks. {done} of {total} technologies researched.</div>
+        <div className="btns">{Object.keys(BRANCH_NAMES).map((k) => <button key={k} className={'btn sm ghost' + (branch === k ? ' on' : '')} onClick={() => setBranch(k)}>{BRANCH_NAMES[k]}</button>)}</div>
+        <label className="row small" style={{ marginTop: 6 }}><input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> Hide researched</label>
       </div>
-      {Object.keys(TECHS).sort((a, b) => TECHS[a].cost - TECHS[b].cost).map((id) => {
+      {ids.map((id) => {
         const t = TECHS[id], st = E.techState(g, id);
         return (
           <div key={id} className={'card tech ' + st}>
@@ -435,6 +442,7 @@ export function ResearchPanel({ g, act }) {
           </div>
         );
       })}
+      {!ids.length && <div className="card muted small">Nothing to show here.</div>}
     </div>
   );
 }

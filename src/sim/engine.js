@@ -176,14 +176,17 @@ export function logEv(g, text, kind = 'info') {
 }
 
 // ---------- modifiers ----------
+const TM = new WeakMap();
 export function techMult(g, key) {
-  let v = 0;
-  for (const id in g.techs) v += TECHS[id]?.bonus?.[key] || 0;
-  return v;
+  let n = 0; for (const id in g.techs) n++;
+  let c = TM.get(g);
+  if (!c || c.n !== n) { c = { n, v: {} }; for (const id in g.techs) { const b = TECHS[id]?.bonus; if (b) for (const k in b) c.v[k] = (c.v[k] || 0) + b[k]; } TM.set(g, c); }
+  return c.v[key] || 0;
 }
 function mod(g, key, cityId) {
   let m = 1;
   for (const e of g.effects) if (e.mods[key] !== undefined && (!e.cityId || e.cityId === cityId)) m *= e.mods[key];
+  m *= 1 + techMult(g, 'm_' + key);
   const sm = RG.stateMods(g); if (sm && sm[key]) m *= sm[key];
   return m;
 }
@@ -222,9 +225,10 @@ export function compute(g) {
   const adj = {};
   cities.forEach((c) => (adj[c.id] = []));
   const cors = new Map();
-  const airConn = {};
+  const airConn = {}, railN = {};
   for (const l of g.links) {
     l.cap = linkCap(g, l); l.load = 0;
+    if (l.type === 'rail') { railN[l.a] = (railN[l.a] || 0) + 1; railN[l.b] = (railN[l.b] || 0) + 1; }
     if (l.type === 'air') { airConn[l.a] = (airConn[l.a] || 0) + 1; airConn[l.b] = (airConn[l.b] || 0) + 1; continue; }
     const key = [l.a, l.b].sort().join('|');
     let cr = cors.get(key);
@@ -275,7 +279,7 @@ export function compute(g) {
     d.pricedOut = d.pop * Math.max(0, jobless - 0.08) * 0.05 * clamp(1.5 - 0.5 * g.budget.welfare, 0.5, 1.5);
     d.shortage = shortage;
     d.homeless = shortage + d.pricedOut;
-    d.energyDemand = (d.pop * CONST.energyPerCap + (b.factory || 0) * 60000 + (b.techpark || 0) * 30000 + (b.airport || 0) * 40000 + (b.datacenter || 0) * 80000 + ((b.coalmine || 0) + (b.oilwell || 0) + (b.gaswell || 0) + (b.uraniummine || 0) + (b.oremine || 0) + (b.quarry || 0) + (b.mineralmine || 0)) * 20000 + sum(Object.keys(b).map((k) => (BUILDINGS[k]?.use || 0) * b[k]))) * mod(g, 'energyDemandMult', c.id) * (1 - Math.min(0.3, X.megaEff(g, 'energySave', c.id)));
+    d.energyDemand = (d.pop * CONST.energyPerCap + (b.factory || 0) * 60000 + (b.techpark || 0) * 30000 + (b.airport || 0) * 40000 + (b.datacenter || 0) * 80000 + ((b.coalmine || 0) + (b.oilwell || 0) + (b.gaswell || 0) + (b.uraniummine || 0) + (b.oremine || 0) + (b.quarry || 0) + (b.mineralmine || 0)) * 20000 + sum(Object.keys(b).map((k) => (BUILDINGS[k]?.use || 0) * b[k]))) * mod(g, 'energyDemandMult', c.id) * (1 - Math.min(0.4, X.megaEff(g, 'energySave', c.id) + techMult(g, 'energySave')));
     d.foodDemand = d.pop * CONST.foodPerCap;
     d.foodSupply = (c.farmland + (b.farm || 0) * 300000 + sum(Object.keys(b).map((k) => (k === 'farm' ? 0 : (BUILDINGS[k]?.food || 0)) * b[k]))) * (1 + techMult(g, 'farm') * (b.farm ? 1 : 0.4)) * (1 + 0.1 * (c.water || 0)) * mod(g, 'foodMult', c.id) * (0.9 + 0.1 * (g.R?.fuel?.chemicals?.factor ?? 1)) + (g.econ ? X.companyPerk(g, 'food', c.id) : 0);
   }
@@ -300,9 +304,10 @@ export function compute(g) {
       if (def?.burn) for (const f in def.burn) F[f].demand += b[k] * def.burn[f];
       if (def?.make) cap[def.make] = (cap[def.make] || 0) + b[k] * def.yield;
     }
-    const carUse = Math.max(0.5, 1 - 0.12 * (b.metro || 0) - 0.06 * (b.brt || 0)) * Math.max(0.55, 1 - 0.09 * (g.eraIdx || 0));
+    const rails = (railN[c.id] || 0) * ((b.hsrhub || 0) ? 2 : 1);
+    const carUse = Math.max(0.4, 1 - 0.12 * (b.metro || 0) - 0.06 * (b.brt || 0) - 0.07 * (b.tram || 0) - 0.05 * (b.coach || 0) - 0.10 * (b.hsrhub || 0) - 0.03 * Math.min(3, rails)) * Math.max(0.55, 1 - 0.09 * (g.eraIdx || 0));
     const motor = 0.5 + clamp((g.stats?.gdpPc || 3500) / 12000, 0, 2.6); // richer people drive more
-    F.oil.demand += d.pop * CONST.oilPerCap * motor * carUse + (b.factory || 0) * CONST.oilPerFactory + (b.carplant || 0) * 20;
+    F.oil.demand += (d.pop * CONST.oilPerCap * motor * carUse) * (1 - clamp(techMult(g, 'oilUse') + PO.reformEff(g, 'oilUse'), 0, 0.6)) + (b.factory || 0) * CONST.oilPerFactory + (b.carplant || 0) * 20;
     F.ore.demand += (b.factory || 0) * 18 + (b.shipyard || 0) * 10 + (b.indpark || 0) * 8 + (b.carplant || 0) * 25;
     const building = g.projects.filter((p) => p.kind === 'building' && p.cityId === c.id && p.state === 'active').length;
     F.cement.demand += d.pop * CONST.cementPerCap * (0.6 + clamp((g.stats?.gdpPc || 3500) / 15000, 0, 1.5)) + 22 * building + (b.housing || 0) * 4;
@@ -322,6 +327,7 @@ export function compute(g) {
   }
   // plants plan to run flat out, so their inputs are demanded at full capacity
   for (const f in FUELS) if (FUELS[f].make && cap[f]) for (const i in FUELS[f].make) F[i].demand += cap[f] * FUELS[f].make[i];
+  ML.armsDemand(g, F);
   for (const f in FUELS) {
     const X = F[f], W = FUELS[f].weight;
     if (FUELS[f].make) { // output is limited by the scarcest input (inputs were resolved earlier in this loop)
@@ -478,7 +484,7 @@ export function compute(g) {
     const skill = 0.55 + 0.9 * c.edu;
     d.gdp = (d.employed * CONST.workerOutput * ARCH[c.arch].prod * skill * d.energyFactor * Math.min(1, 0.6 + 0.4 * d.fed) * (d.airport ? 1.04 + 0.01 * Math.min(3, d.airConn) : 1) * oilF * g.prodIndex * taxDrag * mod(g, 'outputMult', c.id) * EM.out * (1 + techMult(g, 'outNat') + X.megaEff(g, 'outNat') + PO.reformEff(g, 'outNat')) * (1 + X.megaEff(g, 'outCity', c.id))) / 1e6;
     d.services = (c.buildings.techpark || 0) * CONST.techparkIncome * (0.6 + c.edu) * d.energyFactor * mod(g, 'serviceMult', c.id);
-    d.air = d.airport ? (CONST.airportBase + CONST.airportPerRoute * Math.min(4, d.airConn)) * Math.sqrt(d.pop / 1e6) * (0.6 + c.edu) * d.energyFactor * clamp(g.approval / 55, 0.5, 1.3) * (1 + 0.25 * (c.up?.airport || 0)) : 0;
+    d.air = d.airport ? (CONST.airportBase + CONST.airportPerRoute * Math.min(4, d.airConn)) * Math.sqrt(d.pop / 1e6) * (0.6 + c.edu) * d.energyFactor * clamp(g.approval / 55, 0.5, 1.3) * (1 + 0.25 * (c.up?.airport || 0)) * (1 + techMult(g, 'air')) : 0;
     gdp += d.gdp;
     R.services += d.services;
     R.air += d.air;
@@ -486,7 +492,7 @@ export function compute(g) {
     d.uniCov = clamp((c.buildings.university || 0) / Math.max(0.5, d.pop / 1200000), 0, 1);
     d.hospCov = clamp((c.buildings.hospital || 0) / Math.max(0.5, d.pop / 700000) + X.megaEff(g, 'healthCov', c.id), 0, 1);
     d.pollution = clamp((((c.buildings.factory || 0) * 3 + (c.buildings.coal || 0) * 6 + (c.buildings.nuclear || 0) * 0.5 + (c.buildings.gasplant || 0) * 2 + (c.buildings.coalmine || 0) * 2 + (c.buildings.oilwell || 0) * 1.5 + (c.buildings.gaswell || 0) + (c.buildings.oremine || 0) * 2 + (c.buildings.quarry || 0) * 1.5 + (c.buildings.mineralmine || 0) * 2 + (c.buildings.uraniummine || 0) * 0.5 + sum(Object.keys(c.buildings).map((k) => (BUILDINGS[k]?.poll || 0) * c.buildings[k]))) / Math.max(0.3, d.pop / 1e6)) * 0.8 * (1 - 0.3 * (c.forest || 0)), 0, 25);
-    d.pollution *= (1 + PO.reformEff(g, 'poll')) * (1 + Math.max(-0.6, X.megaEff(g, 'pollCity', c.id)));
+    d.pollution *= (1 + Math.max(-0.7, PO.reformEff(g, 'poll') + techMult(g, 'poll'))) * (1 + Math.max(-0.6, X.megaEff(g, 'pollCity', c.id)));
     d.slotsUsed = slotsUsed(g, c); d.slotCap = slotCap(c);
   }
   R.gdp = gdp;
@@ -502,7 +508,7 @@ export function compute(g) {
   R.finc = g.world ? g.world.income : 0;
   if (g.tour) {
     const tn = TR.tourismCompute(g, cities, { crimeX: SC.crimeX(g), CL: costLevel(g), dist, sm: mod(g, 'serviceMult'), threat: g.threat, lf: g.econ?.lf || 0, wcycle: g.world?.cycle || 0, megaTourismVisitors: (id, spend) => (X.megaEff(g, 'tourism', id) * 1e6) / (spend * TR.govShare) * (0.5 + g.approval / 100) });
-    g.tour.now = tn; R.tourism = tn.revenue; R.visitors = tn.visitors;
+    g.tour.now = tn; R.tourism = tn.revenue * (1 + techMult(g, 'tour')); R.visitors = tn.visitors;
   }
   { // vehicles: richer people buy cars; a car factory replaces imports and exports the rest
     const plants = sum(cities.map((c) => c.buildings.carplant || 0)), gdpM = (g.stats?.gdpAnnual || 0) / 12;
@@ -564,7 +570,7 @@ export function researchRate(g) {
   const cs = g.cities;
   const uni = sum(cs.map((c) => c.buildings.university || 0)), tp = sum(cs.map((c) => c.buildings.techpark || 0));
   const extra = g.econ ? X.megaEff(g, 'rp') + X.companyPerk(g, 'rp') + (g.world?.m?.rp || 0) : 0;
-  return (g.budget.science * 1.5 + uni * 1.0 + tp * 0.7 + extra) * (0.8 + (g.stats?.avgEdu ?? 0.45) * 0.4) * (1 + techMult(g, 'rpPct'));
+  return (g.budget.science * 1.5 + uni * 1.0 + tp * 0.7 + extra) * (0.8 + (g.stats?.avgEdu ?? 0.45) * 0.4) * (1 + techMult(g, 'rpPct') + PO.reformEff(g, 'rpPct'));
 }
 
 export const maxActive = (g) => 3 + g.eraIdx + techMult(g, 'slots');
@@ -933,7 +939,7 @@ export function tick(g, dt = 1) {
 
   // defense / threat
   const barracks = sum(cs.map((c) => c.buildings.barracks || 0));
-  g.defense = clamp(40 * g.budget.defense + 6 * barracks + X.megaEff(g, 'defense') + (g.mil ? ML.powerBonus(g) * (1 + 0.2 * PA.mEff(g, 'defense')) : 0), 0, 260);
+  g.defense = clamp(techMult(g, 'defense') + PO.reformEff(g, 'defense') + 40 * g.budget.defense + 6 * barracks + X.megaEff(g, 'defense') + (g.mil ? ML.powerBonus(g) * (1 + 0.2 * PA.mEff(g, 'defense')) : 0), 0, 260);
   g.threat = clamp(g.threat + (WD.threatBase(g) + PO.reformEff(g, 'threat') - g.threat) * em(0.03) + (rnd(g) - 0.5) * 3 * Math.sqrt(dt), 10, 95);
   if (g.defense < g.threat && rnd(g) < ((g.threat - g.defense) / 150) * dt) {
     g.treasury -= 20; g.approval = Math.max(0, g.approval - 2.5);
@@ -949,9 +955,9 @@ export function tick(g, dt = 1) {
   // city dynamics
   for (const c of cs) {
     const d = c.d, hunger = 1 - d.fed, homelessRate = d.pop ? d.homeless / d.pop : 0;
-    const healthT = 0.15 + 0.3 * clamp(g.budget.health, 0, 1.5) + 0.25 * d.hospCov + techMult(g, 'healthT') + X.megaEff(g, 'healthT') + X.companyPerk(g, 'healthT') - 0.008 * d.pollution - 0.35 * hunger - 0.1 * (1 - d.energyFactor);
+    const healthT = 0.15 + 0.3 * clamp(g.budget.health, 0, 1.5) + 0.25 * d.hospCov + techMult(g, 'healthT') + PO.reformEff(g, 'healthT') + X.megaEff(g, 'healthT') + X.companyPerk(g, 'healthT') - 0.008 * d.pollution - 0.35 * hunger - 0.1 * (1 - d.energyFactor);
     c.health += (clamp(healthT, 0.05, 1) - c.health) * em(0.02);
-    const eduT = 0.15 + 0.3 * clamp(g.budget.education, 0, 1.5) + 0.2 * d.schoolCov + 0.12 * d.uniCov + techMult(g, 'eduT');
+    const eduT = 0.15 + 0.3 * clamp(g.budget.education, 0, 1.5) + 0.2 * d.schoolCov + 0.12 * d.uniCov + techMult(g, 'eduT') + PO.reformEff(g, 'eduT');
     c.edu += (clamp(eduT, 0.05, 1) - c.edu) * em(0.008);
     const hT = 52 + clamp(-80 * (d.unemp - 0.1), -28, 12) - 65 * hunger - 55 * (1 - d.energyFactor) - clamp(220 * homelessRate, 0, 25)
       - 0.3 * (c.occ || 0) - 7 * (1 - (g.R?.fuel?.textiles?.factor ?? 1)) + 28 * (c.health - 0.55) + 12 * (c.edu - 0.45) + 14 * (clamp(g.budget.welfare, 0, 1.5) - 1) - d.pollution * 0.5 - 40 * Math.max(0, (c.crime ?? 0.3) - 0.3) - 45 * Math.max(0, g.taxRate - 0.22 - 0.03 * (g.stage || 0)) + modAdd(g, 'happy', c.id) + X.megaEff(g, 'happyNat') + PO.reformEff(g, 'happyNat') + X.megaEff(g, 'happyCity', c.id) - clamp(150 * (g.econ.infl - 0.05), 0, 20) - (g.econ.bank.crisis > 0 ? 6 : 0);
@@ -1027,7 +1033,7 @@ export function tick(g, dt = 1) {
   TR.tourismTick(g, dt, { sm: mod(g, 'serviceMult') });
   TD.tradeTick(g, dt, { rnd: () => rnd(g), logEv });
   DS.disastersTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g) });
-  SC.societyTick(g, dt, { rnd: () => rnd(g), logEv, ubi: PO.reformEff(g, 'ubi'), interior: PA.mEff(g, 'interior') });
+  SC.societyTick(g, dt, { rnd: () => rnd(g), logEv, ubi: PO.reformEff(g, 'ubi'), interior: PA.mEff(g, 'interior'), crimeCut: techMult(g, 'crime') + PO.reformEff(g, 'crime') });
   HO.hostTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g) });
   ML.milTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g), annex: (foe) => annexTerritory(g, foe), retake: (foe) => { const h = CP.heldFrom(g, foe).pop(); if (h) loseProvince(g, h.id, `${WD.COUNTRIES[foe].name} retakes it after our defeat.`); } });
   compute(g);
@@ -1254,13 +1260,26 @@ export function getAdvisorAlerts(g) {
     add('transport', 'warn', 'jam:' + jam.id, `The ${a.name} ↔ ${b.name} corridor is ${Math.round((jam.load / jam.cap) * 100)}% saturated. Food and goods are bottlenecked, forcing costly imports or lost exports.`, action);
   }
   const airports = cs.filter((c) => c.buildings.airport > 0);
-  if (airports.length === 0 && g.treasury > 500) {
-    const cand = cs.filter((c) => !canQueueBuilding(g, 'airport', c.id)).sort((a, b) => b.d.pop - a.d.pop)[0];
-    if (cand) add('transport', 'info', 'airport', `${cand.name} has no international airport. Air links bring business and tourism income and make a city more attractive.`, { label: `Build airport in ${cand.name}`, type: 'building', defId: 'airport', cityId: cand.id });
-  } else if (airports.length >= 2) {
+  const aCost = BUILDINGS.airport.cost * costLevel(g);
+  if (g.treasury > aCost * 1.5) {
+    const cand = cs.filter((c) => !(c.buildings.airport > 0) && !canQueueBuilding(g, 'airport', c.id) && !g.projects.some((p) => p.kind === 'building' && p.defId === 'airport' && p.cityId === c.id))
+      .sort((a, b) => (b.d.tour?.appeal || 0) * 400000 + b.d.pop - ((a.d.tour?.appeal || 0) * 400000 + a.d.pop))[0];
+    if (cand && (airports.length === 0 || cand.d.pop >= 500000 || (cand.d.tour?.appeal || 0) >= 1.2)) add('transport', 'info', 'airport:' + cand.id, `${cand.name} (${Math.round(cand.d.pop / 1000).toLocaleString('en-US')}k people) has no international airport. ${airports.length ? 'A second airport and an air route between them raises traffic income, tourism and city output.' : 'Air links bring business and tourism income and make a city more attractive.'}`, { label: `Build airport in ${cand.name} (${fmtM(aCost)})`, type: 'building', defId: 'airport', cityId: cand.id });
+  }
+  if (airports.length >= 2) {
     for (let i = 0; i < airports.length; i++) for (let j = i + 1; j < airports.length; j++) {
       const x = airports[i], y = airports[j];
       if (!canBuildLink(g, 'air', x.id, y.id)) add('transport', 'info', `air:${x.id}:${y.id}`, `${x.name} and ${y.name} both have airports but no direct air route. Each route raises traffic income.`, { label: `Open air route (${fmtM(linkBuildCost(g, 'air', x.id, y.id))})`, type: 'newlink', linkType: 'air', a: x.id, b: y.id });
+    }
+  }
+  { // oil and cars: public transport cuts both
+    const oil = g.R?.fuel?.oil;
+    if (oil && oil.impCost > Math.max(8, (g.R.revenue || 0) * 0.015)) {
+      const opts = [['metro', 1200000], ['tram', 250000], ['brt', 400000], ['coach', 150000]];
+      let pick = null;
+      for (const [id] of opts) { const c = cs.filter((x) => !canQueueBuilding(g, id, x.id)).sort((a, b) => b.d.pop - a.d.pop)[0]; if (c) { pick = { id, c }; break; } }
+      const polTxt = !g.pol?.reforms?.transitsub && g.gov === 'republic' ? ' Policies like a fuel tax or a transit subsidy also cut oil use.' : '';
+      add('energy', 'info', 'oiltransit', `We import ${fmtM(oil.impCost)}/mo of oil. Public transport and rail cut car use, so we burn less. Electric vehicles research also helps.${polTxt}`, pick ? { label: `Build ${BUILDINGS[pick.id].name.toLowerCase()} in ${pick.c.name} (${fmtM(BUILDINGS[pick.id].cost * costLevel(g))})`, type: 'building', defId: pick.id, cityId: pick.c.id } : null);
     }
   }
   const worn = g.links.find((l) => l.type !== 'air' && l.cond < 0.7);
@@ -1277,7 +1296,10 @@ export function getAdvisorAlerts(g) {
   extraAdvice(g, add, { CL: costLevel(g), fmtM, canQueue: (d, id) => canQueueBuilding(g, d, id), cost: (d) => buildingCost(g, d), B: BUILDINGS, upCost: (c, w) => upgradeCost(g, c, w), cityById: (id) => cityById(g, id) });
   A.sort((a, b) => LV[a.level] - LV[b.level]);
   const real = A.filter((a) => a.level !== 'info');
-  return real.length >= 3 ? [...real, ...A.filter((a) => a.level === 'info').slice(0, 2)] : A; // too many warnings: show only the top two minor notes
+  if (real.length < 3) return A;
+  const by = {}; for (const a of A) if (a.level === 'info') (by[a.advisor] ||= []).push(a);
+  const infos = []; for (let r = 0; r < 2; r++) for (const k in by) if (by[k][r]) infos.push(by[k][r]); // too many warnings: keep them plus the first two minor notes from each advisor
+  return [...real, ...infos];
 }
 
 export function regimeAction(g, op, arg) {
@@ -1303,6 +1325,7 @@ export function applyAction(g, a) {
   if (a.type === 'budget') { g.budget[a.key] = a.v; return null; }
   if (a.type === 'hostbid') return HO.bid(g, a.id, costLevel(g));
   if (a.type === 'ceasefire') return ceasefireAct(g);
+  if (a.type === 'arms') return ML.buyEq(g, a.key, costLevel(g));
   if (a.type === 'recruit') return ML.recruit(g, a.key, costLevel(g));
   if (a.type === 'defense') return DS.buyDefense(g, a.key, costLevel(g));
   if (a.type === 'fundrate') return void DS.setContrib(g, a.v);

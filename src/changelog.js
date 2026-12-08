@@ -1,6 +1,46 @@
 // Newest first. Each entry: version, title, list of changes.
-export const VERSION = 'v40';
+export const VERSION = 'v47';
 export const CHANGELOG = [
+  { v: 'v47', title: 'Advisors help you host the Games', items: [
+    'Once you win a bid, the tourism advisor lists every requirement you still lack (sports venues, metro, airport, expo centre, tourist beds) with a one-tap build button in the best city.',
+    'Alerts start the moment preparation begins, turn critical in the last 14 months, and switch to a reassurance note once the missing building is already under construction.',
+  ] },
+  { v: 'v46', title: 'Whole units after war', items: [
+    'War losses now remove whole units and equipment instead of fractions. Older saves are rounded to whole numbers on load.',
+  ] },
+  { v: 'v45', title: 'Bulk import slider', items: [
+    'Each Arsenal item has a quantity slider, so you can import or sell many at once. The Import button shows the total price; buying stops if cash, crews or requirements run out.',
+  ] },
+  { v: 'v44', title: 'Clearer military personnel', items: [
+    'The older military units are now named as personnel: Army infantry, Army armoured corps, Navy personnel and Air force personnel. The card is titled "Armed forces: personnel" and explains that their tanks, ships and aircraft come from the Arsenal.',
+  ] },
+  { v: 'v43', title: 'Arsenal and arms industry', items: [
+    'New Arsenal card in the Military tab with eight kinds of equipment: main battle tanks, air-defence batteries, fighter jets, combat drones, destroyers, submarines, aircraft carriers and missiles. Each adds defense power, needs crews, and costs upkeep.',
+    'Import equipment at a 60% premium (120% in wartime), or sell surplus abroad for cash.',
+    'Home production: new armoured vehicle plant, aircraft plant and missile works, plus shipyards for ships. Switch lines on, set a stock target, and build at about 55% of the import price.',
+    'Production eats steel, machinery, chips, copper and chemicals from your supply chains, so a steel shortage slows your tanks and warships.',
+    'Equipment is lost in war, with drones and missiles used up fastest.',
+    'New technologies: Rocketry, Carrier Aviation and Stealth Aircraft (Drone Warfare already existed and now unlocks drones).',
+    'The defense advisor suggests importing the best-value equipment when a rival outguns you.',
+  ] },
+  { v: 'v42', title: 'Public transport, policies and a big tech tree', items: [
+    'Intercity public transport: tram and light rail, intercity coach terminals and a high-speed rail hub. Together with metro, bus rapid transit and railways they cut car use, so the country burns and imports less oil.',
+    'Every railway into a city now counts as public transport, and a high-speed rail hub doubles that.',
+    '11 new policies: fuel tax, public transport subsidy, electric car subsidy, carbon tax, R&D tax credit, apprenticeships, universal healthcare, anti-trust law, special economic zones, conscription and community policing.',
+    '39 new technologies, 59 in total, grouped into five branches (Energy, Transport, Industry, Society, State and science). Highlights: electric vehicles, hybrid engines, biofuels, hydrogen, carbon capture, automated mining, additive manufacturing, crop genetics, telemedicine, genomics, drones and missile defence.',
+    'The Research tab now filters by branch and can hide researched technologies.',
+    'Advisors suggest airports properly: any big or tourist city without one, not just the first. They also suggest public transport when oil imports are costly.',
+    'When many warnings are showing, each advisor still gets its first two minor notes instead of the list being cut off.',
+  ] },
+  { v: 'v41', title: 'New navigation', items: [
+    'Two-tier navigation: five main groups, with icon sub-tabs and status badges underneath. Each group remembers the tab you last used.',
+    'Full-screen mode now has a left navigation rail showing every group and screen at once.',
+    'Breadcrumb bar with a Back button, so you can return to where you came from after jumping from the map, the top bar or an advisor.',
+    'Quick Jump command palette (Ctrl+K, / or the Jump button) to search every screen and topic such as tax, bonds, war, mars or heir.',
+    'Speed keys: 0 pauses, 1 to 5 set 1x to 48x.',
+    'Top bar figures are clickable and open the matching screen; advisor alerts have Open buttons, and the Industry tab links to Trade, Projects and Research.',
+    'Game-over and help text now match your government: reign and monarch, rule and premier, or presidency and president.',
+  ] },
   { v: 'v40', title: 'Main menu and changelog', items: [
     'New main menu: Continue, New game with all options in one place, and this changelog.',
     'A Menu button in the top bar brings the menu back at any time and pauses the game.',
