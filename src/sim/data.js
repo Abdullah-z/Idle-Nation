@@ -278,7 +278,7 @@ export { COUNTRY, MAP } from './geo.js';
 export const START_CITIES = [
   { id: 'valmora', name: 'Valmora', arch: 'capital', site: { wind: 0.9, sun: 1.0, hydro: 0.6, geo: false }, x: 800, y: 480, pop: 2200000, edu: 0.55,
     buildings: { housing: 2, school: 4, hospital: 2, university: 1, techpark: 1, barracks: 2, coal: 1, solar: 1 } },
-  { id: 'kestrel', name: 'Port Kestrel', arch: 'port', site: { wind: 1.3, sun: 1.05, hydro: 0, geo: false }, x: 960, y: 870, pop: 1600000, edu: 0.45,
+  { id: 'kestrel', name: 'Port Kestrel', arch: 'port', site: { wind: 1.3, sun: 1.05, hydro: 0, geo: false }, x: 960, y: 185, cell: 546, coastal: true, pop: 1600000, edu: 0.45,
     buildings: { port: 2, factory: 2, housing: 1, school: 3, hospital: 1, coal: 1, solar: 1, oilwell: 3 },
     deposits: { oil: { amt: 150000, known: true }, gas: { amt: 9000, known: false } } },
   { id: 'ironhaven', name: 'Ironhaven', arch: 'industrial', site: { wind: 0.9, sun: 0.9, hydro: 0.7, geo: false }, x: 580, y: 670, pop: 1900000, edu: 0.42,

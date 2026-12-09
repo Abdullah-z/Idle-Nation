@@ -22,6 +22,16 @@ export const COUNTRIES = {
   veldt: { name: 'Veldt Union', icon: '🏭', tag: 'Rich industrial bloc', gdp: 850, growth: 0.018, stab: 88, rel: 0, base: 0, prox: 0.65, asset: 'industry', perk: { exp: 0.02 }, perkText: 'goods exports +2%', stake: 1300, desc: 'A rich federation of factories. Huge appetite for materials and a tough negotiator.' },
   aurum: { name: 'Aurum Emirates', icon: '👑', tag: 'Rich oil monarchy', gdp: 330, growth: 0.02, stab: 72, rel: 10, base: 8, prox: 0.75, asset: 'oil', perk: { imp: 0.04 }, perkText: 'fuel imports 4% cheaper', stake: 700, desc: 'Oil money looking for somewhere to go. Generous investors, picky about politics.' },
   isar: { name: 'Isar', icon: '⚓', tag: 'Island port state', gdp: 25, growth: 0.03, stab: 75, rel: 20, base: 18, prox: 1.1, asset: 'ports', perk: { exp: 0.02 }, perkText: 'exports +2%', stake: 250, desc: 'A small trading island with excellent harbours.' },
+  varnak: { name: 'Varnak', icon: '🐻', tag: 'Steppe military power', gdp: 640, growth: 0.02, stab: 58, rel: -5, base: -5, prox: 0.55, asset: 'oil', perk: { imp: 0.04 }, perkText: 'fuel imports 4% cheaper', stake: 900, desc: 'A vast, armed and suspicious power on the far northern plains. Respects strength.' },
+  zamira: { name: 'Zamira', icon: '🌍', tag: 'Young giant', gdp: 160, growth: 0.055, stab: 44, rel: 12, base: 10, prox: 0.7, asset: 'agri', perk: { imp: 0.03 }, perkText: 'food imports 3% cheaper', stake: 250, desc: 'A fast-growing, restless land of farms and new cities. Coups are common.' },
+  ilvane: { name: 'Ilvane', icon: '💎', tag: 'Rare-earth highlands', gdp: 48, growth: 0.04, stab: 52, rel: 8, base: 6, prox: 0.8, asset: 'minerals', perk: { imp: 0.03 }, perkText: 'imports 3% cheaper', stake: 200, desc: 'High mountains full of rare minerals. Everyone wants its contracts.' },
+  pelagos: { name: 'Pelagos', icon: '🐚', tag: 'Archipelago republic', gdp: 72, growth: 0.03, stab: 78, rel: 15, base: 12, prox: 0.9, asset: 'ports', perk: { exp: 0.015 }, perkText: 'exports +1.5%', stake: 220, desc: 'Hundreds of islands and a fleet of ferries. Neutral and friendly.' },
+  hesperon: { name: 'Hesperon', icon: '🏺', tag: 'Old declining empire', gdp: 900, growth: 0.008, stab: 76, rel: 0, base: 2, prox: 0.6, asset: 'finance', perk: { stockPE: 0.04 }, perkText: 'stronger stock market', stake: 1300, desc: 'Ancient, rich and tired. Proud of its past and wary of rising powers.' },
+  arkanth: { name: 'Arkanth League', icon: '🔱', tag: 'Naval trading league', gdp: 310, growth: 0.022, stab: 80, rel: 8, base: 5, prox: 0.7, asset: 'ports', perk: { exp: 0.02 }, perkText: 'exports +2%', stake: 700, desc: 'Merchant cities that own the sea lanes. They sell to everyone and fight when trade is threatened.' },
+  qarun: { name: 'Qarun', icon: '🏜️', tag: 'Gas emirate', gdp: 210, growth: 0.025, stab: 54, rel: 8, base: 6, prox: 0.75, asset: 'oil', perk: { imp: 0.03 }, perkText: 'fuel imports 3% cheaper', stake: 500, desc: 'Desert gas fields and a ruler who plays every bloc against every other.' },
+  mirador: { name: 'Mirador', icon: '🌶️', tag: 'Lively federation', gdp: 460, growth: 0.034, stab: 60, rel: 12, base: 10, prox: 0.7, asset: 'agri', perk: { imp: 0.02 }, perkText: 'imports 2% cheaper', stake: 700, desc: 'Noisy elections, big harvests and a strong sense of its own destiny.' },
+  taikoo: { name: 'Taikoo', icon: '🎌', tag: 'Chip island', gdp: 520, growth: 0.03, stab: 82, rel: 10, base: 8, prox: 0.65, asset: 'tech', perk: { rp: 3 }, perkText: '+3 research/mo', stake: 1000, desc: 'A small island that makes the best microchips on Earth. Everyone needs it; one big neighbour covets it.' },
+  lorien: { name: 'Lorien', icon: '🌲', tag: 'Forest confederation', gdp: 115, growth: 0.02, stab: 88, rel: 14, base: 12, prox: 0.8, asset: 'agri', perk: { imp: 0.02 }, perkText: 'imports 2% cheaper', stake: 260, desc: 'Timber, lakes and calm politics. Rarely makes news.' },
 };
 export const IDS = Object.keys(COUNTRIES);
 export const DEAL_LABEL = { none: 'No deal', fta: 'Free trade', ally: 'Allied', embargo: 'Embargo' };
@@ -50,6 +60,7 @@ function setBaselines(g) {
 export function repairWorld(g) {
   if (!g.world) { initWorld(g); return; }
   const w = g.world;
+  const old = !w.c?.varnak;
   w.c = w.c || {};
   for (const id of IDS) {
     const k = COUNTRIES[id];
@@ -58,7 +69,7 @@ export function repairWorld(g) {
   }
   for (const [f, d] of Object.entries({ tariff: 0.1, cycle: 0, demand: 1, fdi: 0, fdiTarget: 0, attract: 0.5, income: 0 })) if (!Number.isFinite(w[f])) w[f] = d;
   w.m = { exp: 1, imp: 1, out: 1, ...(w.m || {}) };
-  if (!w.ready) setBaselines(g);
+  if (!w.ready || old) setBaselines(g);
 }
 
 // how open each partner's market is to us (0..1.4)
@@ -144,7 +155,7 @@ export function worldTick(g, dt, ctx) {
     const tT = c.deal === 'fta' || c.deal === 'ally' ? 0 : clamp(0.08 + 0.7 * g.world.tariff + (c.dispute > 0 ? 0.06 : 0) - 0.0006 * c.rel, 0, 0.4);
     c.tariff += (tT - c.tariff) * em(0.08);
     // relations drift
-    const tar = k.base + (c.deal === 'fta' ? 15 : 0) + (c.deal === 'ally' ? 35 : 0) + (c.deal === 'embargo' ? -60 : 0) - (c.deal === 'fta' || c.deal === 'ally' ? 0 : Math.max(0, (g.world.tariff - 0.1) * 120)) + Math.min(15, (c.stake * c.vidx) / 120) - (c.dispute > 0 ? 12 : 0);
+    const tar = (c.ideo || 0) + k.base + (c.deal === 'fta' ? 15 : 0) + (c.deal === 'ally' ? 35 : 0) + (c.deal === 'embargo' ? -60 : 0) - (c.deal === 'fta' || c.deal === 'ally' ? 0 : Math.max(0, (g.world.tariff - 0.1) * 120)) + Math.min(15, (c.stake * c.vidx) / 120) - (c.dispute > 0 ? 12 : 0);
     c.rel = clamp(c.rel + (tar - c.rel) * em(0.04) + gauss(rnd) * 0.8 * Math.sqrt(dt), -100, 100);
     // trade talks
     if (c.talks > 0) {

@@ -3,32 +3,141 @@ import * as E from '../sim/engine.js';
 import { fmtM, fmtN } from './util.js';
 import { BUILDINGS, TECHS } from '../sim/data.js';
 
+const tcol = (v) => (v > 15 ? '#5cc8a1' : v < -15 ? '#e46b6b' : '#e8c15a');
+function Ctl({ v, label }) {
+  return (<div className="row"><span className="lab wide">{label}</span><div className="front" style={{ flex: 1 }}><div className="mid" /><div className="mark" style={{ left: `${50 + v / 2}%` }} /></div><b className="num" style={{ color: tcol(v), minWidth: 90, textAlign: 'right' }}>{v > 15 ? 'ours' : v < -15 ? 'theirs' : 'contested'} {Math.round(v)}</b></div>);
+}
+function WarRoom({ g, act, CL, startPickTarget }) {
+  const m = g.mil, w = m.war, F = E.COUNTRIES[w.foe], S = E.theatreStrength(g), Q = E.enemyStrength(g, w), over = E.isOverseas(g, w.foe), G = E.GOALS[w.goal || 'province'];
+  const al = w.alloc, tot = Math.max(1, al.air + al.sea + al.land);
+  const targets = E.targetableCells(g, w.enemies);
+  const curTarget = w.targetCell != null ? targets.find((t) => t.cell === w.targetCell) : null;
+  const canCap = curTarget && (w.f || 0) >= 15 && (w.supply ?? 75) >= 15 && (curTarget.adj || (w.sea || 0) > 10);
+  const capWhy = !curTarget ? 'Pick a target hex first' : !curTarget.adj && (w.sea || 0) <= 10 ? 'Need sea control > 10 for amphibious landing' : (w.f || 0) < 15 ? `Need front line ≥ 15 (now ${Math.round(w.f || 0)})` : (w.supply ?? 75) < 15 ? 'Need supply ≥ 15%' : '';
+  return (
+    <div className="card banner" style={{ borderColor: '#e46b6b' }}>
+      <h4 style={{ color: '#e46b6b' }}>⚔️ At war with {F.name}{w.enemies.length > 1 ? ` and ${w.enemies.slice(1).map((x) => E.COUNTRIES[x].name).join(', ')}` : ''}</h4>
+      <div className="small muted">{Math.round(w.months)} months · {fmtN(w.dead)} dead · public support {Math.round(m.support)}% · war aim: <b>{G.name}</b>{w.allies.length ? ` · allies: ${w.allies.map((x) => E.COUNTRIES[x].name).join(', ')}` : ''}</div>
+      {over && <div className="small" style={{ color: '#e8c15a' }}>{F.name} lies across the sea. No ground war can start until one side wins the sea; invade only with sea control.</div>}
+      {['air', 'sea', 'land'].map((t) => {
+        const T = E.THEATRES[t], v = t === 'land' ? w.f : w[t], os = E.ORDERS[t];
+        return (
+          <div key={t} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
+            <div className="row between"><b>{T.icon} {T.name}</b><span className="small muted">our strength {Math.round(S[t])} vs {Math.round(Q[t])}{Q[t] < 1 ? ' (no force)' : ''}</span></div>
+            <Ctl v={v} label={t === 'land' ? 'Front line' : 'Control'} />
+            <div className="btns" style={{ margin: '4px 0' }}>{Object.entries(os).map(([k, o]) => <button key={k} className={'btn sm ' + (w.orders[t] === k ? '' : 'ghost')} title={o.desc} onClick={() => act((g2) => E.setOrderAct(g2, t, k))}>{o.name}</button>)}</div>
+            <div className="muted small">{os[w.orders[t]].desc}</div>
+            <div className="row"><span className="lab wide">Reserves {Math.round(al[t] / tot * 100)}%</span><input type="range" min="0" max="100" value={al[t]} onChange={(e) => act((g2) => E.setAllocAct(g2, t, +e.target.value))} style={{ flex: 1 }} aria-label={`Reserve share for ${T.name}`} /></div>
+          </div>
+        );
+      })}
+      <div className="muted small">Reserves are the flexible part of your army (base defence, drones, missiles) and go where you set the sliders. Control of the air adds up to 30% to the land battle and control of the sea 12%; losing them lets the enemy bomb our cities and choke our ports.</div>
+      <div className="row"><span className="lab wide">Supply lines</span><Bar v={(w.supply ?? 75) / 100} color={(w.supply ?? 75) < 30 ? '#e46b6b' : '#5cc8a1'} /><b className="num">{Math.round(w.supply ?? 75)}%</b></div>
+      <div className="row"><span className="lab wide">Pressure on them</span><Bar v={Math.min(1, w.pressure / 22)} color="#6aa6e8" /><b className="num">{Math.round(w.pressure)}</b></div>
+      <div className="muted small">Strikes and blockades build pressure ({w.goal === 'limited' ? 'a limited war is won at 22' : 'it erodes their strength; a limited war is won at 22'}). Low supply cuts our strength by up to 35%.</div>
+      <div className="btns">
+        <button className="btn sm" disabled={(w.supply ?? 75) >= 95} onClick={() => act((g2) => E.resupplyAct(g2))}>Resupply ({fmtM(Math.round(110 * Math.max(0.85, CL)))})</button>
+        <button className="btn sm" onClick={() => act((g2) => E.toggle(g2, 'mobil'))}>{m.mobil ? 'End mobilisation' : 'Total mobilisation'}</button>
+        <button className="btn sm ghost" disabled={w.cd > 0} onClick={() => act((g2) => E.ceasefireAct(g2))}>Seek ceasefire ({fmtM(Math.round(60 * Math.max(0.85, CL)))})</button>
+      </div>
+      <div style={{ borderTop: '1px solid var(--line)', marginTop: 8, paddingTop: 8 }}>
+        <div className="row between">
+          <b>🎯 Target hex &amp; city</b>
+          {startPickTarget && <button className="btn sm ghost" onClick={startPickTarget}>Pick on map</button>}
+        </div>
+        <div className="muted small" style={{ marginBottom: 6 }}>
+          {curTarget
+            ? <>Selected: <b>{curTarget.city ? `🏙️ ${curTarget.city.name} (${fmtN(curTarget.city.pop)})` : `⬡ Land plot`}</b> in {E.COUNTRIES[curTarget.foe].name} ({curTarget.adj ? 'border' : 'coastal'}). Capturing costs 20 front-line momentum and 12% supply.</>
+            : 'Choose a reachable enemy border or coastal hex below (or click Pick on map) to attack and capture it. If a city exists on the hex, you take control of the city.'}
+        </div>
+        {curTarget && (
+          <div className="btns" style={{ marginTop: 0, marginBottom: 6 }}>
+            <button className="btn sm danger" disabled={!canCap} title={capWhy} onClick={() => act((g2) => E.captureHexAct(g2))}>
+              ⚔️ Capture {curTarget.city ? curTarget.city.name : 'hex'}
+            </button>
+            {capWhy && <span className="small warn-t" style={{ alignSelf: 'center' }}>{capWhy}</span>}
+          </div>
+        )}
+        <div className="btns" style={{ marginTop: 0 }}>
+          {targets.slice(0, 8).map((t) => (
+            <button
+              key={t.cell}
+              className={'btn sm ghost' + (w.targetCell === t.cell ? ' on' : '')}
+              onClick={() => act((g2) => E.setTargetHexAct(g2, t.cell))}
+              title={`${E.COUNTRIES[t.foe].name} · ${t.adj ? 'land border' : 'coastal'}`}
+            >
+              {t.city ? `🏙️ ${t.city.name}` : `⬡ ${E.COUNTRIES[t.foe].icon} #${t.cell}`}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+function WarPlanner({ g, act, sure, setSure, preTarget, setPreTarget, startPickTarget }) {
+  const m = g.mil, S = E.theatreStrength(g), [open, setOpen] = useState(false);
+  const list = E.IDS.filter((id) => g.atlas.a[id].alive).map((id) => ({ id, d: E.regionDist(g, id, 'aurelia'), q: E.foeStrength(g, id), pr: E.theatreProfile(g, id) })).sort((a, b) => a.d - b.d);
+  const shown = open || (sure && !list.slice(0, 6).some((x) => x.id === sure)) ? list : list.slice(0, 6);
+  return (
+    <div className="card">
+      <div className="row between">
+        <h4 style={{ margin: 0 }}>🌍 Foreign wars</h4>
+        {!m.war && startPickTarget && <button className="btn sm ghost" onClick={startPickTarget}>🎯 Pick target hex on map</button>}
+      </div>
+      <div className="muted small">Our forces by theatre: air {Math.round(S.air)}, sea {Math.round(S.sea)}, land {Math.round(S.land)}. Any country can be a foe. Its bloc may join it, and your allies and bloc join you. Distant foes must be beaten at sea first.</div>
+      {shown.map(({ id, d, q, pr }) => {
+        const C = E.COUNTRIES[id], c = g.world.c[id], land = E.reachOf(g, id) === 'land', left = E.PROVINCES.filter((p) => p.nation === id && !g.territory.annexed.includes(p.id)), bl = E.blocOf(g, id);
+        const hexTargets = sure === id ? E.targetableCells(g, [id]).slice(0, 8) : [];
+        const selHex = preTarget?.foe === id ? preTarget.cell : null;
+        const selInfo = selHex != null ? hexTargets.find((t) => t.cell === selHex) || E.targetableCells(g, [id]).find((t) => t.cell === selHex) : null;
+        return (
+          <div key={id} style={{ borderTop: '1px solid var(--line)', padding: '7px 0' }}>
+            <div className="row between"><b>{C.icon} {C.name} {id === E.rivalId() && <span className="pill st-stalled">Rival</span>}</b><span className="small muted">{land ? 'land border' : `${d.toFixed(0)} regions by sea`} · relations {Math.round(c.rel)}</span></div>
+            <div className="small muted">Strength {Math.round(q)}: air {Math.round(q * pr.air)} · sea {Math.round(q * pr.sea)} · land {Math.round(q * pr.land)}{bl ? ` · ${bl.name}` : ''}. {land && left.length ? `Provinces to win: ${left.map((p) => p.name).join(', ')}.` : ''}</div>
+            {sure === id && (
+              <div style={{ marginTop: 6, padding: '6px 8px', background: '#0e141b', borderRadius: 7, border: '1px solid var(--line)' }}>
+                <div className="row between small">
+                  <span>🎯 Target hex for <b>Take a province</b>: {selInfo ? <b>{selInfo.city ? `🏙️ ${selInfo.city.name}` : `⬡ #${selInfo.cell}`}</b> : <span className="muted">auto (nearest)</span>}</span>
+                  {startPickTarget && <button className="btn sm ghost" onClick={startPickTarget}>Pick on map</button>}
+                </div>
+                {hexTargets.length > 0 && (
+                  <div className="btns" style={{ marginTop: 4 }}>
+                    {hexTargets.map((t) => (
+                      <button
+                        key={t.cell}
+                        className={'btn sm ghost' + (selHex === t.cell ? ' on' : '')}
+                        onClick={() => setPreTarget(selHex === t.cell ? null : { foe: id, cell: t.cell })}
+                      >
+                        {t.city ? `🏙️ ${t.city.name}` : `⬡ #${t.cell}`}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="btns">
+              {sure !== id ? <button className="btn sm danger" disabled={m.cd > 0 || !!m.war} onClick={() => setSure(id)}>Declare war…</button>
+                : <>{E.WGIDS.map((gk) => (<button key={gk} className="btn sm danger" title={E.GOALS[gk].desc} onClick={() => { const tc = gk === 'limited' ? null : selHex; setSure(null); setPreTarget(null); act((g2) => E.declareWarAct(g2, id, gk, tc)); }}>{E.GOALS[gk].name}</button>))}<button className="btn sm ghost" onClick={() => { setSure(null); setPreTarget(null); }}>Cancel</button></>}
+            </div>
+          </div>
+        );
+      })}
+      <div className="btns"><button className="btn sm ghost" onClick={() => setOpen(!open)}>{open ? 'Show nearest only' : `Show all ${list.length} countries`}</button></div>
+    </div>
+  );
+}
 const Bar = ({ v, color = '#5cc8a1' }) => (<div className="bar"><div style={{ width: `${Math.max(0, Math.min(1, v)) * 100}%`, background: color }} /></div>);
 
-export function MilitaryPanel({ g, act }) {
+export function MilitaryPanel({ g, act, startPickTarget, preTarget, setPreTarget }) {
   const m = g.mil, CL = E.costLevel(g), w = m.war, foe = w ? w.foe : E.rivalId(), F = foe && E.COUNTRIES[foe];
-  const [sure, setSure] = useState(null);
+  const [sureLocal, setSureLocal] = useState(null);
+  const sure = preTarget?.foe || sureLocal;
+  const setSure = (v) => { setSureLocal(v); if (!v && setPreTarget) setPreTarget(null); };
   const [qty, setQty] = useState({});
   const Q = foe ? E.foeStrength(g, foe) : 0, work = g.cities.reduce((s, c) => s + c.bands[1] + c.bands[2] + c.bands[3], 0);
   return (
     <div className="stack">
-      {w && (
-        <div className="card banner" style={{ borderColor: '#e46b6b' }}>
-          <h4 style={{ color: '#e46b6b' }}>⚔️ At war with {F.name}</h4>
-          <div className="small muted">{Math.round(w.months)} months · {fmtN(w.dead)} dead · public support {Math.round(m.support)}%</div>
-          <div className="front"><div className="mid" /><div className="mark" style={{ left: `${50 + w.f / 2}%` }} /></div>
-          <div className="row between small muted"><span>Defeat</span><span>Front line {w.f > 5 ? 'pushing forward' : w.f < -5 ? 'falling back' : 'stalemate'}</span><span>Victory</span></div>
-          <div className="small muted">War aim: <b>{E.GOALS[w.goal || 'province'].name}</b>. Our strength {Math.round((g.defense + E.allyPower(g)) * (0.65 + 0.35 * (w.supply ?? 75) / 100))} against {Math.round(Q)}. Win by pushing the front past +{E.GOALS[w.goal || 'province'].win}; lose at −70.</div>
-          <div className="row"><span className="lab wide">Supply lines</span><Bar v={(w.supply ?? 75) / 100} color={(w.supply ?? 75) < 30 ? '#e46b6b' : '#5cc8a1'} /><b className="num">{Math.round(w.supply ?? 75)}%</b></div>
-          <div className="muted small">Armies run out of ammunition and fuel: low supply cuts our strength by up to 35%. It drains faster in bigger wars.</div>
-          <div className="btns">
-            <button className="btn sm" disabled={(w.supply ?? 75) >= 95} onClick={() => act((g2) => E.resupplyAct(g2))}>Resupply ({fmtM(Math.round(110 * Math.max(0.85, CL)))})</button>
-            <button className="btn sm" onClick={() => act((g2) => E.toggle(g2, 'mobil'))}>{m.mobil ? 'End mobilisation' : 'Total mobilisation'}</button>
-            <button className="btn sm ghost" disabled={w.cd > 0} onClick={() => act((g2) => E.ceasefireAct(g2))}>Seek ceasefire ({fmtM(Math.round(60 * Math.max(0.85, CL)))})</button>
-          </div>
-          <div className="muted small">Mobilisation lifts power 20% but costs money and approval. Allies add strength.</div>
-        </div>
-      )}
+      {w && <WarRoom g={g} act={act} CL={CL} startPickTarget={startPickTarget} />}
       <div className="card">
         <h4>Armed forces: personnel</h4>
         <div className="grid2">
@@ -87,21 +196,7 @@ export function MilitaryPanel({ g, act }) {
           );
         })}
       </div>
-      {!w && ['tessaly', 'solmar'].map((id) => {
-        const C = E.COUNTRIES[id], rival = id === E.rivalId(), Qn = E.foeStrength(g, id), left = E.PROVINCES.filter((p) => p.nation === id && !g.territory.annexed.includes(p.id));
-        return (
-          <div className="card" key={id}>
-            <h4>{C.icon} {rival ? 'Rival' : 'Neighbour'} across the land border: {C.name}</h4>
-            <div className="small muted">Their military strength is about {Math.round(Qn)} against our {Math.round(g.defense)}. Relations {Math.round(g.world.c[id].rel)}. {left.length ? `Provinces we could win: ${left.map((p) => p.name).join(', ')}.` : 'Only their heartland remains.'}</div>
-            <Bar v={Math.min(1, g.defense / (Qn * 1.5))} color={g.defense >= Qn ? '#5cc8a1' : '#e46b6b'} />
-            <div className="muted small">{rival ? 'If relations collapse and our defense is weaker than theirs, they may invade across the border.' : 'An unprovoked war on a friendly neighbour is unpopular at home and frightens every other country (relations fall), but a victory takes their nearest province.'} A won war moves the border: the province becomes a new city of ours.</div>
-            <div className="btns">
-              {sure !== id ? <button className="btn sm danger" disabled={m.cd > 0 || !left.length} onClick={() => setSure(id)}>Declare war…</button>
-                : <>{E.WGIDS.map((gk) => (<button key={gk} className="btn sm danger" title={E.GOALS[gk].desc} onClick={() => { setSure(null); act((g2) => E.declareWarAct(g2, id, gk)); }}>{E.GOALS[gk].name}</button>))}<button className="btn sm ghost" onClick={() => setSure(null)}>Back</button></>}
-            </div>
-          </div>
-        );
-      })}
+      {!w && <WarPlanner g={g} act={act} sure={sure} setSure={setSure} preTarget={preTarget} setPreTarget={setPreTarget} startPickTarget={startPickTarget} />}
       {Object.keys(g.occ).length > 0 && (
         <div className="card">
           <h4>🏴 Occupied provinces</h4>

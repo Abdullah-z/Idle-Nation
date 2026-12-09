@@ -16,8 +16,8 @@ export function hdiNow(g) {
   const s = g.stats;
   return hdiOf(s.lifeExp, 0.6 * s.literacy + 0.4 * s.avgEdu, g.soc?.pcEff > 0 ? g.soc.pcEff : s.gdpPc);
 }
-const BASE_HDI = { solmar: 0.7, tessaly: 0.78, kharsan: 0.76, norvia: 0.95, brasilda: 0.76, zhangor: 0.8, valtoria: 0.92, isar: 0.82, nambaru: 0.52, kovra: 0.58, tisalo: 0.68, nordhelm: 0.96, veldt: 0.91, aurum: 0.84 };
-export const countryHdi = (g, id) => Math.min(0.97, BASE_HDI[id] + 0.0015 * (g.tick / 12));
+const BASE_HDI = { solmar: 0.7, tessaly: 0.78, kharsan: 0.76, norvia: 0.95, brasilda: 0.76, zhangor: 0.8, valtoria: 0.92, isar: 0.82, nambaru: 0.52, kovra: 0.58, tisalo: 0.68, nordhelm: 0.96, veldt: 0.91, aurum: 0.84, varnak: 0.77, zamira: 0.5, ilvane: 0.6, pelagos: 0.78, hesperon: 0.9, arkanth: 0.88, qarun: 0.8, mirador: 0.76, taikoo: 0.93, lorien: 0.89 };
+export const countryHdi = (g, id) => Math.min(0.97, (BASE_HDI[id] ?? 0.7) + 0.0015 * (g.tick / 12));
 export function hdiRank(g) {
   const mine = g.stats.hdi ?? hdiNow(g).hdi;
   const list = [{ id: 'me', name: 'Aurelia', v: mine }, ...IDS.map((id) => ({ id, name: COUNTRIES[id].name, v: countryHdi(g, id) }))].sort((a, b) => b.v - a.v);

@@ -1,8 +1,8 @@
 // Geography of Aurelia. The world is 1600 x 1040 drawing units; `unit` converts to the
 // "map units" that costs and distances are balanced in. Pure data and geometry, no imports.
 
-// x0 < 0: the map continues west and east of the home coast, where the land neighbours lie
-export const MAP = { x0: -350, w: 2350, h: 1040, unit: 2 };
+// x0 < 0: the map continues west, east and south of Aurelia, where the land neighbours lie
+export const MAP = { x0: -350, w: 2350, h: 1380, unit: 2 };
 
 export function mulberry(seed) {
   let a = seed | 0;
@@ -39,8 +39,8 @@ export const COUNTRY = refine(BASE, mulberry(11), 0.2, 2);
 
 export const ISLANDS = [
   [[1490, 880], [1540, 865], [1575, 900], [1550, 935], [1500, 925]],
-  [[190, 935], [240, 915], [285, 945], [260, 980], [210, 975]],
-  [[1070, 985], [1110, 975], [1135, 1000], [1100, 1020]],
+  [[30, 1155], [80, 1135], [125, 1165], [100, 1200], [50, 1195]],
+  [[1540, 1040], [1580, 1030], [1605, 1055], [1570, 1075]],
   [[580, 26], [680, 14], [770, 32], [755, 68], [650, 74]],
   [[1020, 24], [1110, 12], [1190, 32], [1172, 66], [1070, 72]],
 ];
@@ -49,13 +49,15 @@ export const TERRITORIES = [
   { id: 0, name: 'Cormorant Isle', arch: 'resort', pop: 60000 }, { id: 1, name: 'Saltmarsh Cay', arch: 'resort', pop: 50000 }, { id: 2, name: 'Pearl Reef', arch: 'resort', pop: 40000 },
   { id: 3, name: 'The Northern Marches', arch: 'agri', pop: 180000 }, { id: 4, name: 'Highmoor Isle', arch: 'alpine', pop: 150000 },
 ].map((t) => ({ ...t, poly: ISLANDS[t.id], cx: ISLANDS[t.id].reduce((s, p) => s + p[0], 0) / ISLANDS[t.id].length, cy: ISLANDS[t.id].reduce((s, p) => s + p[1], 0) / ISLANDS[t.id].length }));
-// ---- land neighbours: Solmar to the west, Tessaly to the east. Outlines overlap the home coast; the
-// renderer clips them to the outside of the country, so the shared stretch becomes a land border.
+// ---- land neighbours: Solmar to the west, Tessaly to the east, Valtoria to the south.
+// Outlines overlap the home coast; the renderer clips them to the outside of Aurelia, so the shared stretch becomes a land border.
 export const NEIGHBOURS = {
-  solmar: { name: 'Solmar', color: '#4d6b3a', border: '#c9d98a', capital: { name: 'Solmar City', x: -270, y: 540 },
-    poly: [[-350, 60], [-120, 40], [60, 110], [170, 200], [260, 300], [300, 420], [290, 600], [270, 760], [160, 820], [30, 860], [-100, 880], [-350, 900]] },
-  tessaly: { name: 'Tessaly', color: '#5b5646', border: '#e0a27a', capital: { name: 'Tessal', x: 1870, y: 420 },
+  solmar: { name: 'Solmar', color: '#4d6b3a', border: '#c9d98a', capital: { name: 'Solmar City', x: -270, y: 540 }, labelPos: { x: -110, y: 260 },
+    poly: [[-350, 60], [-120, 40], [60, 110], [170, 200], [260, 300], [300, 420], [290, 600], [270, 760], [160, 840], [110, 1020], [-100, 1060], [-350, 1020]] },
+  tessaly: { name: 'Tessaly', color: '#5b5646', border: '#e0a27a', capital: { name: 'Tessal', x: 1870, y: 420 }, labelPos: { x: 1780, y: 260 },
     poly: [[1500, 120], [1380, 230], [1390, 400], [1380, 560], [1340, 700], [1380, 760], [1500, 750], [1700, 760], [1900, 740], [2000, 500], [1960, 200], [1800, 60], [1620, 60]] },
+  valtoria: { name: 'Valtoria', color: '#4b5b63', border: '#9ec5e8', capital: { name: 'Valtor', x: 760, y: 1180 }, labelPos: { x: 760, y: 1055 },
+    poly: [[160, 840], [260, 780], [420, 860], [640, 930], [840, 960], [900, 1025], [1080, 1050], [1260, 1010], [1420, 950], [1460, 1030], [1340, 1180], [1100, 1265], [760, 1285], [440, 1255], [200, 1170], [110, 1020]] },
 };
 // provinces are vertical strips of a neighbour, nearest the border first; the capital strip cannot be taken
 export const PROVINCES = [
@@ -76,14 +78,20 @@ export const NB_TOWNS = {
     { n: 'Ironfold', x: 1710, y: 420, p: 8 }, { n: 'Mill Crag', x: 1680, y: 280, p: 8 }, { n: 'Slagport', x: 1740, y: 590, p: 8 },
     { n: 'Tessal', x: 1870, y: 420, cap: 1 }, { n: 'Vargrad', x: 1900, y: 250 }, { n: 'Hollin', x: 1860, y: 610 },
   ],
+  valtoria: [
+    { n: 'Valtor', x: 760, y: 1180, cap: 1 }, { n: 'Maris', x: 420, y: 1100 }, { n: 'Oakhaven', x: 560, y: 1030 },
+    { n: 'Brineport', x: 1160, y: 1120 }, { n: 'Caelum', x: 980, y: 1190 }, { n: 'Westgate', x: 240, y: 1030 },
+  ],
 };
 export const NB_ROADS = {
   solmar: [[0, 1], [0, 2], [0, 3], [3, 4], [3, 5], [3, 6], [6, 7], [6, 8], [4, 7], [5, 8]],
   tessaly: [[0, 1], [0, 2], [0, 3], [3, 4], [3, 5], [3, 6], [6, 7], [6, 8], [4, 7], [5, 8]],
+  valtoria: [[0, 2], [0, 4], [0, 1], [1, 5], [1, 2], [4, 3], [2, 4]],
 };
 export const NB_FEATURES = {
   solmar: { fields: [{ cx: -40, cy: 360, rx: 110, ry: 60 }, { cx: -20, cy: 700, rx: 120, ry: 55 }, { cx: -250, cy: 560, rx: 70, ry: 90 }], forests: [{ cx: -170, cy: 150, rx: 120, ry: 60 }, { cx: -200, cy: 900, rx: 130, ry: 60 }] },
   tessaly: { mountains: [{ cx: 1700, cy: 330, rx: 90, ry: 50 }, { cx: 1800, cy: 640, rx: 110, ry: 55 }, { cx: 1900, cy: 330, rx: 60, ry: 60 }], forests: [{ cx: 1620, cy: 700, rx: 90, ry: 50 }] },
+  valtoria: { fields: [{ cx: 480, cy: 1140, rx: 140, ry: 65 }, { cx: 980, cy: 1140, rx: 130, ry: 60 }, { cx: 740, cy: 1030, rx: 100, ry: 45 }], forests: [{ cx: 290, cy: 1110, rx: 90, ry: 55 }, { cx: 1260, cy: 1090, rx: 95, ry: 50 }] },
 };
 TERRITORIES.push(...PROVINCES.map((p) => ({ ...p, land: true, poly: NEIGHBOURS[p.nation].poly })));
 export const ANNEXED = new Set();
@@ -101,7 +109,7 @@ export const LAKES = [
   { name: 'Ironwater', cx: 470, cy: 780, rx: 42, ry: 26, rot: 20 },
 ];
 export const RIVERS = [
-  { name: 'Aurel River', pts: [[1200, 250], [1150, 300], [1110, 345], [1050, 400], [980, 430], [900, 470], [830, 500], [790, 540], [740, 600], [690, 680], [650, 740], [640, 820], [700, 900], [740, 990]] },
+  { name: 'Aurel River', pts: [[1200, 250], [1150, 300], [1110, 345], [1050, 400], [980, 430], [900, 470], [830, 500], [790, 540], [740, 600], [690, 680], [670, 760], [740, 840], [840, 900], [935, 955]] },
   { name: 'Verdan River', pts: [[620, 340], [560, 380], [480, 420], [400, 455], [340, 500], [260, 560], [200, 620], [170, 650]] },
   { name: 'Silver Run', pts: [[1250, 230], [1320, 260], [1400, 300], [1460, 330], [1510, 360]] },
 ];
@@ -120,7 +128,7 @@ export const LABELS = [
   { t: 'Verdan River', x: 470, y: 450, rot: -22, k: 'water' }, { t: 'Lake Serene', x: 300, y: 368, rot: 0, k: 'water' },
   { t: 'Mirror Lake', x: 920, y: 322, rot: 0, k: 'water' }, { t: 'North Woods', x: 760, y: 205, rot: 0, k: 'wood' },
   { t: 'Greenwood', x: 255, y: 560, rot: 0, k: 'wood' }, { t: 'Southern Pines', x: 900, y: 650, rot: 0, k: 'wood' },
-  { t: 'THE ASHLANDS', x: 1300, y: 780, rot: 0, k: 'land' }, { t: 'MERIDIAN SEA', x: 900, y: 1020, rot: 0, k: 'sea' },
+  { t: 'THE ASHLANDS', x: 1300, y: 780, rot: 0, k: 'land' }, { t: 'MERIDIAN SEA', x: 900, y: 1345, rot: 0, k: 'sea' },
   { t: 'NORTHERN OCEAN', x: 800, y: 70, rot: 0, k: 'sea' },
 ];
 
@@ -135,6 +143,26 @@ function inPoly(pts, x, y) {
 }
 export const inProvince = (t, x, y) => inPoly(t.poly, x, y) && (!t.strip || (x >= t.strip[0] && x < t.strip[1]));
 export const insideCountry = (x, y) => inPoly(COUNTRY, x, y) || TERRITORIES.some((t) => ANNEXED.has(t.id) && inProvince(t, x, y));
+// ---- the hex lattice: cities live on hexes, so land is a limited, countable resource
+export const HEX = { s: 110, ox: 40, oy: 36 };
+export const hexCenter = (c, r) => ({ x: HEX.ox + c * HEX.s + (r & 1) * HEX.s / 2, y: HEX.oy + r * HEX.s * 0.866 });
+export function hexAt(x, y) {
+  const r0 = Math.round((y - HEX.oy) / (HEX.s * 0.866)); let best = null;
+  for (let r = r0 - 1; r <= r0 + 1; r++) {
+    const c0 = Math.round((x - HEX.ox - (r & 1) * HEX.s / 2) / HEX.s);
+    for (let c = c0 - 1; c <= c0 + 1; c++) { const p = hexCenter(c, r), d = (p.x - x) ** 2 + (p.y - y) ** 2; if (!best || d < best.d) best = { c, r, x: p.x, y: p.y, d, id: c + ',' + r }; }
+  }
+  return best;
+}
+let HEXES = null;
+export function allHexes() {
+  if (HEXES) return HEXES;
+  HEXES = [];
+  const r1 = Math.ceil((MAP.h - HEX.oy) / (HEX.s * 0.866)), c0 = Math.floor((MAP.x0 - HEX.ox) / HEX.s), c1 = Math.ceil((MAP.x0 + MAP.w - HEX.ox) / HEX.s);
+  for (let r = 0; r <= r1; r++) for (let c = c0; c <= c1; c++) { const p = hexCenter(c, r); if (p.y < MAP.h && p.x > MAP.x0 && p.x < MAP.x0 + MAP.w) HEXES.push({ c, r, id: c + ',' + r, x: p.x, y: p.y }); }
+  return HEXES;
+}
+export const hexCorners = (h) => Array.from({ length: 6 }, (_, k) => { const a = (Math.PI / 180) * (60 * k - 30), R = HEX.s / Math.sqrt(3); return [h.x + R * Math.cos(a), h.y + R * Math.sin(a)]; });
 export const inNeighbour = (x, y) => Object.keys(NEIGHBOURS).find((k) => inPoly(NEIGHBOURS[k].poly, x, y) && !inPoly(COUNTRY, x, y)) || null;
 export function isCoastal(x, y) {
   const r = 45 * MAP.unit;

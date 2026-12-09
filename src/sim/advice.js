@@ -4,7 +4,7 @@ import { GIDS, GAMES, metFrac, reqs, bidFee, winChance } from './hosting.js';
 import { PROVINCES } from './geo.js';
 import { PROGRAMS, SIDS, isDone, unlocked } from './space.js';
 import { debtGDP, rating, bondYield, imfAvailable, marketOpen, interest } from './debt.js';
-import { rivalId, foeStrength, canRecruit, cost as milCost, rawPower, EQUIP, canBuyEq, eqCost, plants as armsPlants } from './military.js';
+import { rivalId, isOverseas, foeStrength, canRecruit, cost as milCost, rawPower, EQUIP, canBuyEq, eqCost, plants as armsPlants } from './military.js';
 import { COUNTRIES } from './world.js';
 import { planProgress, planPace } from './regime.js';
 import { DEFENSE, hazards, defCost, KINDS, riskMult } from './disasters.js';
@@ -32,7 +32,7 @@ export function extraAdvice(g, add, H) {
       if (low) add('interior', P[low[0]] < 18 ? 'critical' : 'warn', 'party:' + low[0], `${low[1]} are turning on you (mood ${Math.round(P[low[0]])}). Below 15 for five months and the politburo removes you.`, low[0] === 'army' ? { label: `Reward the army (${fmtM(R * 1.2)})`, type: 'regime', op: 'army' } : low[0] === 'hard' ? { label: 'Purge cadres', type: 'regime', op: 'purge' } : { label: 'Cultural thaw', type: 'regime', op: 'thaw' });
     }
   }
-  H.rivalId = rivalId; H.foeStrength = foeStrength; H.canRecruit = canRecruit; H.milCost = milCost; H.rawPower = rawPower; H.debtGDP = debtGDP; H.debtRating = rating; H.bondYield = bondYield; H.imfAvailable = imfAvailable; H.marketOpen = marketOpen; H.debtInterest = interest; H.SPACE = PROGRAMS; H.SPACE_IDS = SIDS; H.spaceDone = isDone; H.spaceUnlocked = unlocked; H.COUNTRIES = COUNTRIES; H.PROVINCES = PROVINCES;
+  H.rivalId = rivalId; H.isOverseas = isOverseas; H.foeStrength = foeStrength; H.canRecruit = canRecruit; H.milCost = milCost; H.rawPower = rawPower; H.debtGDP = debtGDP; H.debtRating = rating; H.bondYield = bondYield; H.imfAvailable = imfAvailable; H.marketOpen = marketOpen; H.debtInterest = interest; H.SPACE = PROGRAMS; H.SPACE_IDS = SIDS; H.spaceDone = isDone; H.spaceUnlocked = unlocked; H.COUNTRIES = COUNTRIES; H.PROVINCES = PROVINCES;
   Object.assign(H, { GIDS, GAMES, metFrac, reqs, bidFee, winChance });
   H.DEFENSE = DEFENSE; H.hazards = hazards; H.defCost = defCost; H.KINDS = KINDS; H.riskMult = riskMult;
   const cs = g.cities, R = g.R, s = g.stats;
@@ -138,7 +138,14 @@ export function extraAdvice(g, add, H) {
     if (ml.war && (ml.war.supply ?? 75) < 30) add('defense', 'warn', 'supply', `Our supply lines are at ${Math.round(ml.war.supply)}%. Strength is down by about a quarter until we resupply.`, { label: 'Resupply', type: 'resupply' });
     if (ml.war) {
       add('defense', 'critical', 'war', `At war with ${H.COUNTRIES[foe].name}. Front ${Math.round(ml.war.f)}, public support ${Math.round(ml.support)}%.${ml.war.f < -20 ? ' We are losing. Consider a ceasefire.' : ''}`, ml.war.f < -10 && ml.war.cd <= 0 ? { label: 'Seek ceasefire', type: 'ceasefire' } : undefined);
-    } else if (foe) {
+      const w = ml.war;
+      if (w.air < -30) add('defense', 'warn', 'air', `The enemy owns the sky (air control ${Math.round(w.air)}). Their bombers hit our cities and weaken our land battle by up to 30%. Fighter jets and air-defence batteries from the Arsenal win it back.`, { label: 'Import a fighter jet', type: 'arms', key: 'jet' });
+      if (w.sea < -30) add('defense', 'warn', 'sea', `We are losing the sea (control ${Math.round(w.sea)}). Our ports are being choked and supply drains faster. Destroyers and submarines help.`, { label: 'Import a destroyer', type: 'arms', key: 'destroyer' });
+      if (H.isOverseas(g, w.foe) && Math.abs(w.sea) <= 10) add('defense', 'info', 'overseas', `${H.COUNTRIES[w.foe].name} is across the sea, so there is no ground war until one side wins the sea. Build the navy and put the sea theatre on control.`);
+    } else if (g.atlas?.offer && !g.atlas.mem) {
+      add('foreign', 'info', 'blocoffer', `The ${g.atlas.blocs.find((b) => b.id === g.atlas.offer.bloc)?.name} has invited Aurelia to join (${g.atlas.offer.months} months left). Free trade inside, allies in war, enemies shared.`);
+    }
+    if (!ml.war && foe) {
       const Q = H.foeStrength(g, foe), rel = g.world.c[foe].rel;
       if (rel < -30 && g.defense < Q) add('defense', 'warn', 'milgap', `${H.COUNTRIES[foe].name} is stronger than us (${Math.round(Q)} vs ${Math.round(g.defense)}) and relations are ${Math.round(rel)}. An invasion is possible.`, ml.u.arm < 4 && !H.canRecruit(g, 'arm') ? { label: `Raise an armoured division (${fmtM(H.milCost('arm', H.CL))})`, type: 'recruit', key: 'arm' } : undefined);
     }
@@ -148,7 +155,17 @@ export function extraAdvice(g, add, H) {
       const foe2 = ml.war?.foe || rivalId(), Q2 = foe2 ? foeStrength(g, foe2) : 0, gap = Q2 - g.defense, CLx = H.CL ?? 1;
       if (foe2 && gap > 0 && (ml.war || g.world.c[foe2].rel < -10)) {
         const kit = ['jet', 'tank', 'drone', 'sam'].filter((k) => !canBuyEq(g, k)).sort((a, b) => eqCost(a, CLx, !!ml.war) / EQUIP[a].power - eqCost(b, CLx, !!ml.war) / EQUIP[b].power)[0];
-        if (kit) add('defense', ml.war ? 'warn' : 'info', 'arms', `Our defense trails ${H.COUNTRIES[foe2].name} by about ${Math.round(gap)} points. Equipment helps fast: ${EQUIP[kit].name.toLowerCase()} can be imported now at a premium, or built cheaper at home once we own the plant.${armsPlants(g, EQUIP[kit].maker) ? '' : ' Our ' + EQUIP[kit].maker.replace(/works|plant/, ' plant') + ' is not built yet.'}`, { label: `Import ${EQUIP[kit].name.toLowerCase()} (${fmtM(eqCost(kit, CLx, !!ml.war))} each)`, type: 'arms', key: kit });
+        if (kit) {
+          const E = EQUIP[kit], unit = eqCost(kit, CLx, !!ml.war);
+          const cap = E.max ? Math.max(1, E.max - (ml.eq[kit] || 0)) : 100;
+          const needed = Math.min(cap, Math.max(1, Math.ceil(gap / E.power)));
+          const afford = Math.floor(g.treasury / unit);
+          const qty = afford >= 1 ? Math.min(needed, afford) : needed;
+          const btnLabel = afford >= 1 && afford < needed
+            ? `Import ${qty} of ${needed} ${E.name.toLowerCase()} (${fmtM(qty * unit)})`
+            : `Import ${qty} ${E.name.toLowerCase()} (${fmtM(qty * unit)})`;
+          add('defense', ml.war ? 'warn' : 'info', 'arms', `Our defense trails ${H.COUNTRIES[foe2].name} by about ${Math.round(gap)} points — roughly ${needed} ${E.name.toLowerCase()} (${E.power} power each) would close the gap. Equipment can be imported now at a premium, or built cheaper at home once we own the plant.${armsPlants(g, E.maker) ? '' : ' Our ' + E.maker.replace(/works|plant/, ' plant') + ' is not built yet.'}`, { label: btnLabel, type: 'arms', key: kit, qty });
+        }
       }
     }
   }

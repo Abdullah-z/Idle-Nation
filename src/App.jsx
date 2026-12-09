@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as E from './sim/engine.js';
 import { CONST, ARCH, ERAS } from './sim/data.js';
-import MapView from './ui/MapView.jsx';
+import WorldMap from './ui/WorldMap.jsx';
 import { AdvisorsPanel, CityPanel, BudgetPanel, ProjectsPanel, EnergyPanel, ResearchPanel, NationPanel } from './ui/Panels.jsx';
 import { PoliticsPanel } from './ui/Politics.jsx';
 import { ParliamentPanel } from './ui/Parliament.jsx';
@@ -110,6 +110,9 @@ export default function App() {
   const [selCity, setSelCity] = useState(null);
   const [selLink, setSelLink] = useState(null);
   const [placing, setPlacing] = useState(false);
+  const [pickingTarget, setPickingTarget] = useState(false);
+  const [preTarget, setPreTarget] = useState(null);
+  const [selCountry, setSelCountry] = useState(null);
   const [site, setSite] = useState(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [mapHidden, setMapHidden] = useState(false);
@@ -183,7 +186,7 @@ export default function App() {
     };
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setJumpOpen((o) => !o); return; }
-      if (e.key === 'Escape') { setJumpOpen(false); setPlacing(false); setSite(null); return; }
+      if (e.key === 'Escape') { setJumpOpen(false); setPlacing(false); setPickingTarget(false); setSite(null); return; }
       if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (e.key === '/') { e.preventDefault(); setJumpOpen(true); return; }
       if (e.key === ' ') { e.preventDefault(); setSpeed((s) => (s ? 0 : 1)); return; }
@@ -223,7 +226,7 @@ export default function App() {
   const setElections = (v) => { setElect(v); try { localStorage.setItem('idle-nation-elections', v ? '1' : '0'); } catch { /* ignore */ } };
   const resetGame = () => {
     gRef.current = E.newGame(undefined, diff, stage, elect, gov);
-    setSelCity(null); setSelLink(null); setPlacing(false); setReport(null); setSite(null); setConfirmNew(false); setTab('advisors'); setTabHist([]);
+    setSelCity(null); setSelLink(null); setSelCountry(null); setPlacing(false); setReport(null); setSite(null); setConfirmNew(false); setTab('advisors'); setTabHist([]);
     groupTabRef.current = { Govern: 'advisors', Economy: 'economy', Nation: 'city', World: 'world', Records: 'legacy' };
     save(); bump();
   };
@@ -240,7 +243,7 @@ export default function App() {
     if (id === 'military' && (g.mil?.war || g.defense < g.threat)) return { dot: true, crit: !!g.mil?.war };
     if (id === 'parliament' && (g.parl?.motion || g.parl?.bill)) return { dot: true, crit: !!g.parl?.motion };
     if (id === 'regime' && (g.reg?.revolt || (g.gov === 'kingdom' && !g.reg?.heir && g.reg?.legitimacy < 50))) return { dot: true, crit: !!g.reg?.revolt };
-    if (id === 'climate' && g.climate?.active) return { dot: true, crit: true };
+    if (id === 'climate' && g.effects?.some((e) => e.disId)) return { dot: true, crit: true };
     if (id === 'debt' && (g.debt?.imf || (g.treasury < 0 && R.balance < 0))) return { dot: true, crit: g.treasury < 0 && R.balance < 0 };
     return null;
   };
@@ -266,10 +269,10 @@ export default function App() {
     goTab(target);
   };
 
-  const onPlace = ({ x, y }) => {
-    const info = E.siteInfo(g, x, y);
+  const onPlace = ({ x, y, cell = null }) => {
+    const info = E.siteInfo(g, x, y, cell);
     if (!info.ok) { say(info.why); return; }
-    setSite({ x, y, info, name: E.nextCityName(g), arch: info.coastal ? 'port' : 'industrial' });
+    setSite({ x: info.site.x, y: info.site.y, cell: info.cell ?? cell, info, name: E.nextCityName(g), arch: info.coastal ? 'port' : 'industrial' });
     setPlacing(false);
   };
 
@@ -321,10 +324,22 @@ export default function App() {
 
       <main className="main">
         <section className="left" style={mapHidden ? { display: 'none' } : null}>
-          <MapView g={g} selCity={selCity} selLink={selLink} placing={placing}
-            onCity={(id) => { setSelCity(id); setSelLink(null); goTab('city'); }}
-            onLink={(id) => { setSelLink(id); setSelCity(null); goTab('projects'); }}
-            onPlace={onPlace} onBackground={() => { setSelCity(null); setSelLink(null); }} />
+          <WorldMap g={g} sel={selCountry} selCity={selCity} selLink={selLink} placing={placing} pickingTarget={pickingTarget} preTarget={preTarget?.cell ?? null}
+            onSel={(id) => { setSelCountry(id); setSelCity(null); setSelLink(null); goTab('world'); }}
+            onCity={(id) => { setSelCity(id); setSelLink(null); setSelCountry(null); goTab('city'); }}
+            onLink={(id) => { setSelLink(id); setSelCity(null); setSelCountry(null); goTab('projects'); }}
+            onPlace={onPlace}
+            onPickTarget={(cell) => {
+              if (g.mil?.war) { act((g2) => E.setTargetHexAct(g2, cell)); }
+              else {
+                const o = g.atlas?.owner?.[cell];
+                if (o > 0) setPreTarget({ foe: E.ATLAS_IDS[o], cell });
+                else say('Pick a reachable foreign border or coastal hex.');
+              }
+              setPickingTarget(false);
+              goTab('military');
+            }}
+            onBackground={() => { setSelCity(null); setSelLink(null); setSelCountry(null); }} />
         </section>
         <aside className={'right' + (panelOpen || mapHidden ? '' : ' hidden') + (mapHidden ? ' full' : '')}>
           {mapHidden ? (
@@ -396,11 +411,11 @@ export default function App() {
               {tab === 'space' && <SpacePanel g={g} act={act} />}
               {tab === 'legacy' && <LegacyPanel g={g} />}
               {tab === 'parliament' && <ParliamentPanel g={g} act={act} />}
-              {tab === 'world' && <WorldPanel g={g} act={act} />}
+              {tab === 'world' && <WorldPanel g={g} act={act} sel={selCountry} onSel={setSelCountry} />}
               {tab === 'society' && <SocietyPanel g={g} act={act} />}
               {tab === 'history' && <HistoryPanel g={g} />}
-              {tab === 'military' && <MilitaryPanel g={g} act={act} />}
-              {tab === 'climate' && <ClimatePanel g={g} act={act} />}
+              {tab === 'military' && <MilitaryPanel g={g} act={act} preTarget={preTarget} setPreTarget={setPreTarget} startPickTarget={() => { setPickingTarget(true); setPlacing(false); setMapHidden(false); }} />}
+              {tab === 'climate' && <ClimatePanel g={g} act={act} go={goTab} />}
               {tab === 'trade' && <TradePanel g={g} act={act} />}
               {tab === 'tourism' && <TourismPanel g={g} act={act} />}
               {tab === 'economy' && <EconomyPanel g={g} act={act} />}

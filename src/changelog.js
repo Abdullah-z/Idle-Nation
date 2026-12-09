@@ -1,6 +1,24 @@
 // Newest first. Each entry: version, title, list of changes.
-export const VERSION = 'v47';
+export const VERSION = 'v49';
 export const CHANGELOG = [
+  { v: 'v49', title: 'World map by default, cities on hexes', items: [
+    'The main map is now the world map, centred on Aurelia and its neighbours. Click a country for its relations, diplomacy and a shortcut to the war planner.',
+    'Zoom right into Aurelia (or click it, or press the city button) to open the detailed national map with roads, rail, cities and buildings. The globe button or zooming out takes you back to the world.',
+    'New cities must be founded on a hexagon: the national map now has a hex lattice of 85 land hexes, one city per hex. While placing, free hexes glow green and foreign land red. Land is now a limited, countable resource.',
+    'Hexes of the neighbours cannot be built on until you win them in war. Conquering them hex by hex is the next step.',
+  ] },
+  { v: 'v48', title: 'A living world and theatre wars', items: [
+    'New World map: 25 countries on five continents and island groups, drawn as a hex atlas you can pan and zoom. Colour it by country, bloc or relations with Aurelia. Ten new nations, from the steppe power Varnak to the chip island Taikoo.',
+    'The world now lives without you. Countries form and break blocs, fall out, go to war, take border regions, annex weaker neighbours and collapse in coups. Follow it in World news.',
+    'Your government type shapes how the world sees you: a kingdom is warmer to monarchies, a planned state to one-party states and juntas, a republic to democracies. Join a bloc for free trade and allies, or stay unaligned.',
+    'World events reach Aurelia: bloc embargoes, oil cuts from the Sun Council, chip shortages, food and fuel price jumps when producers fight or fall, and refugees when a neighbour collapses.',
+    'War is rebuilt around three theatres: air, sea and land. Each has its own strength, orders (air superiority, strategic strikes, close support; sea control, blockade, convoy escort; offensive or defensive) and a reserves slider for the flexible part of your army.',
+    'Control of the sky and sea shapes the ground war: up to +30% land strength from the air and +12% from the sea. Lose them and bombers hit your cities, and blockades choke supply and trade.',
+    'Any country can now be a foe. Its bloc joins it; your allies and bloc join you. Distant foes must be beaten at sea first. Strikes and blockades build pressure that can end a limited war without a land victory.',
+    'Overseas conquests flip regions on the world map to Aurelia and pay tribute every month.',
+    'Advisors warn when the enemy owns the sky or sea, explain overseas wars, and pass on bloc invitations.',
+    'Older saves are upgraded automatically. All numbers are first-guess tuning.',
+  ] },
   { v: 'v47', title: 'Advisors help you host the Games', items: [
     'Once you win a bid, the tourism advisor lists every requirement you still lack (sports venues, metro, airport, expo centre, tourist beds) with a one-tap build button in the best city.',
     'Alerts start the moment preparation begins, turn critical in the last 14 months, and switch to a reassurance note once the missing building is already under construction.',

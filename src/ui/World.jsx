@@ -8,13 +8,30 @@ const Bar = ({ v, color = '#5cc8a1' }) => (
 const relColor = (r) => (r > 40 ? '#5cc8a1' : r > 0 ? '#9ccf7a' : r > -30 ? '#e8c15a' : '#e46b6b');
 const relWord = (r) => (r > 60 ? 'Close friends' : r > 30 ? 'Friendly' : r > 5 ? 'Cordial' : r > -20 ? 'Cool' : r > -50 ? 'Hostile' : 'Enemy');
 
-export function WorldPanel({ g, act }) {
+export function WorldPanel({ g, act, sel: propSel, onSel }) {
+  const [localSel, setLocalSel] = React.useState(null);
+  const sel = propSel !== undefined ? propSel : localSel;
+  const setSel = onSel || setLocalSel;
   const w = g.world, R = g.R, gdpAnn = Math.max(1, g.stats.gdpAnnual);
   const port = E.portfolio(g), fdiShare = E.fdiShares(g);
   const dealN = E.IDS.filter((id) => ['fta', 'ally'].includes(w.c[id].deal)).length;
-  const ids = [...E.IDS].sort((a, b) => E.demandShare(b) - E.demandShare(a));
+  const ids = [...E.IDS].filter((id) => g.atlas.a[id].alive).sort((a, b) => (b === sel) - (a === sel) || E.demandShare(b) - E.demandShare(a));
+  const A = g.atlas, mine = A.blocs.find((b) => b.id === A.mem), sc = sel && sel !== 'aurelia' ? sel : null;
   return (
     <div className="stack">
+      {!sc && <div className="hint">Click any country on the world map to inspect it, or switch map layers between Countries, Blocs, and Relations.</div>}
+      {sc && <div className="card"><div className="row between"><b>{E.aIcon(sc)} {E.aName(sc)}</b><button className="btn sm ghost" onClick={() => setSel(null)}>Close</button></div>
+        <div className="small muted">{E.REGIME_NAME[A.a[sc].reg]} · {E.blocOf(g, sc)?.name || 'no bloc'} · {E.reachOf(g, sc) === 'land' ? 'land border with Aurelia' : `${E.regionDist(g, sc, 'aurelia').toFixed(0)} regions away by sea`} · {E.regionsOf(g, sc).length} regions · military power {Math.round(E.foeStrength(g, sc))} (ours {Math.round(g.defense)})</div>
+        <div className="small muted">{E.ATLAS_IDS.filter((x) => x !== sc && x !== 'aurelia' && A.a[x].alive).sort((x, y) => E.relOf(g, sc, y) - E.relOf(g, sc, x)).slice(0, 3).map((x) => `${E.aName(x)} ${Math.round(E.relOf(g, sc, x))}`).join(', ')} are its closest ties. Its card is first in the list below.</div></div>}
+      {A.offer && !A.mem && <div className="card banner"><b>Invitation:</b> the {A.blocs.find((b) => b.id === A.offer.bloc)?.name} invites Aurelia to join ({A.offer.months} mo left). <div className="btns"><button className="btn sm" onClick={() => act((g2) => E.joinBlocAct(g2, A.offer.bloc))}>Join</button></div></div>}
+      <div className="card">
+        <h4>Blocs and wars</h4>
+        <div className="muted small">Countries form blocs, fall out, fight and annex each other. {mine ? <>Aurelia belongs to the <b>{mine.name}</b>: free trade inside, and its members tend to stand with us in a war.</> : 'Joining a bloc gives free trade with every member and allies in a war, but their enemies become ours.'}</div>
+        {A.blocs.map((b) => <div key={b.id} className="row between small" style={{ borderTop: '1px solid var(--line)', padding: '5px 0' }}><span><b style={{ color: b.color }}>●</b> <b>{b.name}</b> <span className="muted">{b.members.map((m) => E.aIcon(m) + ' ' + E.aName(m)).join(', ')}</span></span>
+          {b.id === A.mem ? <button className="btn sm ghost" onClick={() => act((g2) => E.leaveBlocAct(g2))}>Leave</button> : !A.mem && <button className="btn sm ghost" onClick={() => act((g2) => E.joinBlocAct(g2, b.id))}>Join</button>}</div>)}
+        {A.wars.length > 0 && <><div className="sub">Wars between other countries</div>{A.wars.map((w, i) => <div key={i} className="small">⚔️ {w.att.map(E.aName).join(' + ')} vs {w.def.map(E.aName).join(' + ')} <span className="muted">· {w.months} mo · {w.f > 15 ? 'attackers ahead' : w.f < -15 ? 'defenders ahead' : 'stalemate'}</span></div>)}</>}
+      </div>
+      <div className="card"><h4>World news</h4>{A.news.length ? A.news.slice(0, 12).map((n, i) => <div key={i} className="small" style={{ color: n.kind === 'bad' ? '#e8975a' : n.kind === 'good' ? '#5cc8a1' : undefined }}><span className="muted">month {n.t}</span> · {n.text}</div>) : <div className="muted small">Quiet so far.</div>}</div>
       <div className="card">
         <h4>Trade</h4>
         <div className="grid2">
@@ -42,7 +59,7 @@ export function WorldPanel({ g, act }) {
       {ids.map((id) => {
         const k = E.COUNTRIES[id], c = w.c[id], val = c.stake * c.vidx, perkOn = val >= k.stake, why = (fn) => !!fn;
         return (
-          <div className="card country" key={id}>
+          <div className="card country" key={id} style={id === sel ? { borderColor: 'var(--accent)' } : undefined}>
             <div className="row between"><h4 style={{ margin: 0 }}>{k.icon} {k.name} <span className="muted small">{k.tag}</span></h4>
               <span className={'pill ' + (c.deal === 'embargo' ? 'st-stalled' : c.deal === 'none' ? '' : 'st-active')}>{c.talks > 0 ? `Talks ${Math.ceil(c.talks)} mo` : E.DEAL_LABEL[c.deal]}</span></div>
             <div className="muted small">{k.desc}</div>

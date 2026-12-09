@@ -17,21 +17,26 @@ export const KINDS = {
   fire: { name: 'Wildfire', icon: '🔥', w: 0.7 }, drought: { name: 'Drought', icon: '☀️', w: 0.8 },
 };
 
-export function initClimate(g) { g.climate = { temp: 0, fund: 0, contrib: 0, def: { flood: 0, quake: 0, storm: 0, fire: 0, water: 0 }, recent: [], total: 0, deaths: 0, nextId: 1 }; }
+export function initClimate(g) { g.climate = { temp: 0, fund: 0, contrib: 0, def: { flood: 0, quake: 0, storm: 0, fire: 0, water: 0 }, recent: [], total: 0, deaths: 0, nextId: 1, cd: 0 }; }
 export function repairClimate(g) {
   if (!g.climate) return initClimate(g);
-  const c = g.climate; c.def = { flood: 0, quake: 0, storm: 0, fire: 0, water: 0, ...(c.def || {}) }; c.recent = c.recent || []; c.nextId ??= 1; c.total ??= 0; c.deaths ??= 0; c.fund ??= 0; c.contrib ??= 0; c.temp ??= 0;
+  const c = g.climate; c.def = { flood: 0, quake: 0, storm: 0, fire: 0, water: 0, ...(c.def || {}) }; c.recent = c.recent || []; c.nextId ??= 1; c.total ??= 0; c.deaths ??= 0; c.fund ??= 0; c.contrib ??= 0; c.temp ??= 0; c.cd ??= 0;
 }
 
-// how exposed a city is to each hazard (0 to 1.5)
+// how exposed a city is to each hazard (0 = immune, up to ~1.3)
 export function hazards(c) {
   const t = terrainAt(c.x, c.y);
+  const flood = (t.nearRiver ? 0.55 : 0) + (t.nearLake ? 0.35 : 0) + (c.coastal ? 0.45 : 0);
+  const quake = t.volcanic ? 0.95 : t.mountain ? 0.75 : t.nearMountain ? 0.45 : 0;
+  const storm = c.coastal ? 0.9 : 0;
+  const fire = (t.forest > 0.15 ? clamp(t.forest, 0, 1) * 0.9 : 0) + (t.desert ? 0.35 : 0);
+  const drought = c.arch === 'agri' ? 0.95 : t.desert ? 0.75 : !c.coastal && !t.nearRiver ? 0.25 : 0;
   return {
-    flood: 0.25 + (t.nearRiver ? 0.5 : 0) + (t.nearLake ? 0.3 : 0) + (c.coastal ? 0.4 : 0),
-    quake: 0.1 + (t.nearMountain || t.mountain ? 0.7 : 0),
-    storm: c.coastal ? 1 : 0.1,
-    fire: 0.1 + clamp(t.forest || 0, 0, 1) * 0.9 + (t.desert ? 0.3 : 0),
-    drought: c.arch === 'agri' ? 1 : 0.25 + (t.desert ? 0.4 : 0),
+    flood: +Math.min(1.3, flood).toFixed(2),
+    quake: +Math.min(1.3, quake).toFixed(2),
+    storm: +Math.min(1.3, storm).toFixed(2),
+    fire: +Math.min(1.3, fire).toFixed(2),
+    drought: +Math.min(1.3, drought).toFixed(2),
   };
 }
 export const guard = (g, kind) => Object.keys(DEFENSE).reduce((m, k) => (DEFENSE[k].guards.includes(kind) ? m + 0.26 * g.climate.def[k] : m), 0);
@@ -89,17 +94,29 @@ function strike(g, ctx, kind, city) {
 export function disastersTick(g, dt, ctx) {
   const cl = g.climate, R = g.R || {};
   const avgPoll = g.stats?.pollution || 0;
-  cl.temp += dt * (0.0016 + 0.00014 * avgPoll);
+  cl.temp += dt * (0.0012 + 0.00012 * avgPoll);
   cl.fund += (R.fundContrib || 0) * dt;
-  if (g.tick < 10) return; // a quiet first year
-  const base = 0.045 * dt * riskMult(g);
+  cl.cd = Math.max(0, (cl.cd || 0) - dt);
+  if (g.tick < 18 || cl.cd > 0) return; // quiet first 1.5 years + cooldown between disasters
+  const climMult = riskMult(g);
+  const base = 0.015 * dt;
   for (const kind in KINDS) {
-    if (ctx.rnd() > base * KINDS[kind].w) continue;
-    const cs = g.cities.map((c) => ({ c, w: hazards(c)[kind] * (0.4 + Math.sqrt(sum(c.bands) / 1e6)) }));
-    let r = ctx.rnd() * sum(cs.map((x) => x.w)); let pick = cs[0];
+    const mult = kind === 'quake' ? 1 : climMult; // warming drives weather/climate hazards, not earthquakes
+    if (ctx.rnd() > base * KINDS[kind].w * mult) continue;
+    const cs = g.cities
+      .map((c) => {
+        const hz = hazards(c)[kind];
+        const busy = g.effects.some((e) => e.cityId === c.id && e.disId);
+        return { c, w: hz > 0 && !busy ? hz * (0.4 + Math.sqrt(sum(c.bands) / 1e6)) : 0 };
+      })
+      .filter((x) => x.w > 0);
+    const totalW = sum(cs.map((x) => x.w));
+    if (totalW <= 0) continue;
+    let r = ctx.rnd() * totalW, pick = cs[0];
     for (const x of cs) { r -= x.w; if (r <= 0) { pick = x; break; } }
-    if (kind === 'storm' && !pick.c.coastal) continue;
-    if (kind === 'drought' && g.effects.some((e) => e.mods?.foodMult && e.label?.startsWith('Drought'))) continue;
+    if (g.effects.some((e) => e.disId && e.label?.startsWith(KINDS[kind].name))) continue;
     strike(g, ctx, kind, pick.c);
+    cl.cd = 6; // at least 6 months before the next major disaster
+    break;
   }
 }

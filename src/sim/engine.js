@@ -14,10 +14,11 @@ import * as PA from './parliament.js';
 import * as RG from './regime.js';
 import * as AC from './achievements.js';
 import * as CP from './campaign.js';
+import * as AT from './atlas.js';
 import * as SPC from './space.js';
 import * as SD from './debt.js';
 import { TERRITORIES, ANNEXED } from './geo.js';
-import { MAP, NEIGHBOURS, insideCountry, isCoastal, inLake, terrainAt, routeTerrain } from './geo.js';
+import { MAP, NEIGHBOURS, insideCountry, inNeighbour, hexAt, allHexes, isCoastal, inLake, terrainAt, routeTerrain } from './geo.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -55,6 +56,7 @@ export * from './parliament.js';
 export * from './regime.js';
 export * from './achievements.js';
 export * from './campaign.js';
+export * from './atlas.js';
 export * from './space.js';
 export * from './debt.js';
 export const reform = (g, id) => {
@@ -77,7 +79,7 @@ export function holdVote(g) {
     const b = res.bill;
     if (b.kind === 'reform') PO.enactReform(g, b.id, { CL: costLevel(g) });
     else if (b.kind === 'tax') g.taxRate = b.v;
-    else if (b.kind === 'war') ML.declareWar(g, { rnd: () => rnd(g), logEv }, b.foe, b.goal);
+    else if (b.kind === 'war') ML.declareWar(g, { rnd: () => rnd(g), logEv }, b.foe, b.goal, b.targetCell ?? null);
   } else if (res.bill.kind === 'reform') { g.pol.pc += Math.round(PO.REFORMS[res.bill.id].pc * 0.4); }
   return null;
 }
@@ -100,7 +102,7 @@ function makeCity(id, spec) {
   const share = [0.3, 0.18, 0.28, 0.17, 0.07];
   const a = ARCH[spec.arch];
   return {
-    id, name: spec.name, arch: spec.arch, x: spec.x, y: spec.y,
+    id, name: spec.name, arch: spec.arch, x: spec.x, y: spec.y, cell: spec.cell ?? null,
     bands: share.map((s) => s * spec.pop),
     edu: spec.edu ?? 0.4, health: spec.health ?? 0.55, happiness: 55,
     buildings: { ...(spec.buildings || {}) },
@@ -108,7 +110,7 @@ function makeCity(id, spec) {
     housingBase: spec.pop * (spec.housing ?? 1.0),
     newBonus: spec.newBonus || 0,
     deposits: JSON.parse(JSON.stringify(spec.deposits || {})), surveyed: false,
-    site: spec.site ? { ...spec.site } : { wind: 1, sun: 1, hydro: 0, geo: false }, coastal: isCoastal(spec.x, spec.y),
+    site: spec.site ? { ...spec.site } : { wind: 1, sun: 1, hydro: 0, geo: false }, coastal: spec.coastal ?? isCoastal(spec.x, spec.y),
     ...terrainTraits(spec.x, spec.y),
     d: {},
   };
@@ -144,6 +146,7 @@ export function newGame(seed = Math.floor(Math.random() * 99999) + 1, diff = 1, 
   for (const t of st.techs) g.techs[t] = true;
   X.initEcon(g, 0);
   WD.initWorld(g);
+  AT.initAtlas(g);
   PO.initPolitics(g);
   TR.initTour(g);
   TD.initTrade(g);
@@ -505,7 +508,7 @@ export function compute(g) {
     R.swf = X.swfValue(g) * 0.025 / 12;
   }
   R.tariff = g.world ? g.world.tariff * (1 - WD.ftaShare(g)) * R.importCost * 0.5 : 0;
-  R.finc = g.world ? g.world.income : 0;
+  R.finc = g.world ? g.world.income + AT.colonyIncome(g) : 0;
   if (g.tour) {
     const tn = TR.tourismCompute(g, cities, { crimeX: SC.crimeX(g), CL: costLevel(g), dist, sm: mod(g, 'serviceMult'), threat: g.threat, lf: g.econ?.lf || 0, wcycle: g.world?.cycle || 0, megaTourismVisitors: (id, spend) => (X.megaEff(g, 'tourism', id) * 1e6) / (spend * TR.govShare) * (0.5 + g.approval / 100) });
     g.tour.now = tn; R.tourism = tn.revenue * (1 + techMult(g, 'tour')); R.visitors = tn.visitors;
@@ -624,7 +627,7 @@ export function syncGeo(g) { ANNEXED.clear(); for (const id of g.territory?.anne
 // war spoils: the next unclaimed territory becomes ours, with a new city on it
 export function annexTerritory(g, foe) {
   const free = (x) => !g.territory.annexed.includes(x.id);
-  const t = TERRITORIES.filter((x) => x.land && x.nation === foe).find(free) || (NEIGHBOURS[foe] ? null : [3, 4, 0, 1, 2].map((i) => TERRITORIES[i]).find(free));
+  const t = TERRITORIES.filter((x) => x.land && x.nation === foe).find(free) || (PROVINCES.some((x) => x.nation === foe) ? null : [3, 4, 0, 1, 2].map((i) => TERRITORIES[i]).find(free));
   if (!t) return null;
   g.territory.annexed.push(t.id); syncGeo(g);
   const id = 'c' + g.nextId++;
@@ -673,8 +676,68 @@ export function queueUpgrade(g, cityId, what) {
   addProject(g, { kind: 'upgrade', cityId, what, name: `Upgrade ${BUILDINGS[what].name.toLowerCase()} · ${c.name} (L${lvl + 1})`, cost: upgradeCost(g, c, what), months: 10 + 4 * lvl });
   return null;
 }
-export const declareWarAct = (g, foe, goal) => { if (g.mil.war) return 'Already at war'; if (!RG.isRepublic(g)) return ML.declareWar(g, { rnd: () => rnd(g), logEv }, foe || ML.rivalId(), goal || 'province'); return PA.draft(g, { kind: 'war', foe: foe || ML.rivalId(), goal: goal || 'province' }) || 'War resolution drafted: Parliament must vote.'; };
+export const declareWarAct = (g, foe, goal, targetCell = null) => { if (g.mil.war) return 'Already at war'; if (!RG.isRepublic(g)) return ML.declareWar(g, { rnd: () => rnd(g), logEv }, foe || ML.rivalId(), goal || 'province', targetCell); return PA.draft(g, { kind: 'war', foe: foe || ML.rivalId(), goal: goal || 'province', targetCell }) || 'War resolution drafted: Parliament must vote.'; };
+export const joinBlocAct = (g, id) => AT.joinBloc(g, id, costLevel(g));
+export const leaveBlocAct = (g) => AT.leaveBloc(g);
+export const setOrderAct = (g, th, o) => ML.setOrder(g, th, o);
+export const setAllocAct = (g, th, v) => ML.setAlloc(g, th, v);
 export const ceasefireAct = (g) => ML.ceasefire(g, { rnd: () => rnd(g), logEv }, costLevel(g));
+export function setTargetHexAct(g, cell) {
+  const w = g.mil?.war; if (!w) return 'Not at war';
+  const o = g.atlas?.owner?.[cell], foeId = o > 0 ? AT.ATLAS_IDS[o] : null;
+  if (!foeId || !w.enemies.includes(foeId)) return 'Pick a hex held by an enemy in this war.';
+  const adj = AT.neighbours(cell).some((n) => g.atlas.owner[n] === 0);
+  const coastal = AT.neighbours(cell).length < 6 || AT.neighbours(cell).some((n) => g.atlas.owner[n] < 0);
+  if (!adj && !coastal) return 'That hex is inland behind the enemy front; capture a border or coastal hex first.';
+  w.targetCell = cell;
+  return null;
+}
+export function captureHexAct(g, cellArg = null, free = false) {
+  const w = g.mil?.war; if (!free && !w) return 'Not at war';
+  const cell = cellArg ?? w?.targetCell;
+  if (cell == null) return 'Select a target enemy hex first.';
+  const o = g.atlas?.owner?.[cell], foeId = o > 0 ? AT.ATLAS_IDS[o] : null;
+  if (!foeId || (!free && !w.enemies.includes(foeId))) return 'Target hex is not held by an enemy.';
+  if (!free) {
+    const adj = AT.neighbours(cell).some((n) => g.atlas.owner[n] === 0);
+    const coastal = AT.neighbours(cell).length < 6 || AT.neighbours(cell).some((n) => g.atlas.owner[n] < 0);
+    if (!adj && !coastal) return 'Target hex is not reachable by land or sea.';
+    if (!adj && (w.sea || 0) <= 10) return 'Need sea control (> 10) for an amphibious landing.';
+    if ((w.f || 0) < 15) return `Need front-line momentum ≥ 15 to capture (now ${Math.round(w.f || 0)}).`;
+    if ((w.supply ?? 75) < 15) return 'Supply lines too low (< 15%). Resupply first.';
+    w.f = Math.max(0, (w.f || 0) - 20);
+    w.supply = Math.max(0, (w.supply ?? 75) - 12);
+    w.targetCell = null;
+  }
+  const ec = AT.enemyCityAt(g, cell);
+  g.atlas.owner[cell] = 0;
+  g.atlas.colonies = (g.atlas.colonies || 0) + 1;
+  g.threat = Math.min(95, g.threat + 3);
+
+  if (ec && !g.cities.some((c) => c.cell === cell)) {
+    const [cx, cy] = AT.cellXY(cell);
+    const gx = Math.round(200 + ((cx + 0.9 - 51.6) / 12.8) * 1260);
+    const gy = Math.round(150 + ((cy + 1 - 11.7) / 8.1) * 800);
+    const id = 'c' + g.nextId++;
+    const name = g.cities.some((c) => c.name === ec.name) ? `${ec.name} (${WD.COUNTRIES[foeId].name})` : ec.name;
+    const city = makeCity(id, {
+      name, arch: ec.arch, x: gx, y: gy, cell, coastal: ec.coastal, pop: ec.pop, edu: 0.35, housing: 1.2,
+      buildings: { housing: 1, school: 1, ...(ec.coastal ? { port: 1 } : { factory: 1 }) },
+    });
+    g.cities.push(city);
+    const near = g.cities.filter((c) => c.id !== id).sort((a, b) => dist(a, city) - dist(b, city))[0];
+    if (near) { g.links.push(mkLink(near.id, id)); numberLinks(g); }
+    logEv(g, `🏴 Captured ${name} from ${WD.COUNTRIES[foeId].name}! The city is now under Aurelian control.`, 'good');
+  } else {
+    logEv(g, `🏴 Captured a hex from ${WD.COUNTRIES[foeId].name}. It is now a free land plot for a new city.`, 'good');
+  }
+
+  if (AT.regionsOf(g, foeId).length === 0) {
+    g.atlas.a[foeId].alive = false;
+    logEv(g, `🏳️ ${WD.COUNTRIES[foeId].name} has lost all territory!`, 'good');
+  }
+  return null;
+}
 export function promoteTourism(g) { return TR.promote(g, costLevel(g)); }
 export function queueCompany(g, coId, cityId) {
   const city = cityById(g, cityId), why = X.companyBlock(g, coId, city);
@@ -727,17 +790,43 @@ export function queueGridUpgrade(g) {
   addProject(g, { kind: 'grid', name: `National grid upgrade (L${g.gridLevel + 1})`, cost: gridUpgradeCost(g), months: 16 });
   return null;
 }
-export function siteInfo(g, x, y) {
-  if (!insideCountry(x, y)) return { ok: false, why: 'That is open sea.' };
-  if (inLake(x, y)) return { ok: false, why: 'That is a lake.' };
-  const pend = g.projects.filter((p) => p.kind === 'city').map((p) => p.site);
-  const all = [...g.cities, ...pend];
-  const near = all.reduce((best, c) => (!best || dist(c, { x, y }) < dist(best, { x, y }) ? c : best), null);
-  if (dist(near, { x, y }) < 50) return { ok: false, why: 'Too close to another city.' };
-  const hostCities = g.cities;
-  const nearest = hostCities.reduce((best, c) => (!best || dist(c, { x, y }) < dist(best, { x, y }) ? c : best), null);
-  return { ok: true, coastal: isCoastal(x, y), terrain: terrainAt(x, y), nearest, d: dist(nearest, { x, y }) };
+export function cityHexes(g) {
+  const m = {};
+  for (const c of g.cities) m[hexAt(c.x, c.y).id] = c.id;
+  for (const p of g.projects) if (p.kind === 'city') m[hexAt(p.site.x, p.site.y).id] = 'pending';
+  return m;
 }
+// a site is always a whole hex: one city per hex, and only on land we hold
+export function siteInfo(g, x, y, cell = null) {
+  const nearest = g.cities.reduce((best, c) => (!best || dist(c, { x, y }) < dist(best, { x, y }) ? c : best), null);
+  if (cell != null && g.atlas?.owner) {
+    const o = g.atlas.owner[cell];
+    if (o !== 0) {
+      const id = o > 0 ? AT.ATLAS_IDS[o] : null;
+      return { ok: false, why: id ? `This hex belongs to ${AT.aName(id)}.` : 'That hex is open sea.' };
+    }
+    const used = new Set();
+    for (const c of g.cities) if (c.cell != null) used.add(c.cell);
+    for (const p of g.projects) if (p.kind === 'city' && p.site?.cell != null) used.add(p.site.cell);
+    if (used.has(cell)) return { ok: false, why: 'This hex already holds a city.' };
+    const coastal = AT.neighbours(cell).length < 6 || AT.neighbours(cell).some((n) => g.atlas.owner[n] < 0);
+    return { ok: true, hex: 'a' + cell, cell, site: { x, y, cell }, coastal, terrain: terrainAt(x, y), nearest, d: dist(nearest, { x, y }), free: freeHexes(g) };
+  }
+  const h = hexAt(x, y), hx = h.x, hy = h.y;
+  if (!insideCountry(hx, hy)) { const nb = inNeighbour(hx, hy); return { ok: false, why: nb ? `This hex belongs to ${NEIGHBOURS[nb].name}. Win it in war.` : 'That hex is open sea.' }; }
+  if (inLake(hx, hy)) return { ok: false, why: 'That hex is a lake.' };
+  if (cityHexes(g)[h.id]) return { ok: false, why: 'This hex already holds a city.' };
+  return { ok: true, hex: h.id, site: { x: hx, y: hy }, coastal: isCoastal(hx, hy), terrain: terrainAt(hx, hy), nearest, d: dist(nearest, { x: hx, y: hy }), free: freeHexes(g) };
+}
+export function freeHexes(g) {
+  if (g?.atlas?.owner) {
+    const owned = g.atlas.owner.filter((o) => o === 0).length;
+    const used = g.cities.length + g.projects.filter((p) => p.kind === 'city').length;
+    return Math.max(0, owned - used);
+  }
+  const used = cityHexes(g); return allHexes().filter((h) => insideCountry(h.x, h.y) && !inLake(h.x, h.y) && !used[h.id]).length;
+}
+export const ownedHexes = (g) => (g?.atlas?.owner ? g.atlas.owner.filter((o) => o === 0).length : allHexes().filter((h) => insideCountry(h.x, h.y)).length);
 export function terrainText(info) {
   const t = info.terrain, out = [info.coastal ? 'coastal' : 'inland'];
   if (t.mountain) out.push('in the mountains');
@@ -758,13 +847,13 @@ export function queueSurvey(g, cityId) {
   return null;
 }
 export function queueNewCity(g, site, name, arch) {
-  const info = siteInfo(g, site.x, site.y);
+  const info = siteInfo(g, site.x, site.y, site.cell ?? null);
   if (!info.ok) return info.why;
   if (arch === 'port' && !info.coastal) return 'Ports need a coastal site.';
   if (arch === 'resort' && !info.coastal) return 'A beach resort needs a coastal site.';
   if (arch === 'alpine' && !(info.terrain.nearMountain || info.terrain.mountain)) return 'A mountain resort needs mountains nearby.';
   g.usedNames.push(name);
-  addProject(g, { kind: 'city', name: `Found ${name} (${ARCH[arch].name})`, cost: cityFoundCost(info), months: CONST.cityFoundMonths, site: { x: site.x, y: site.y, name, arch, nearestId: info.nearest.id } });
+  addProject(g, { kind: 'city', name: `Found ${name} (${ARCH[arch].name})`, cost: cityFoundCost(info), months: CONST.cityFoundMonths, site: { x: info.site.x, y: info.site.y, cell: info.cell ?? null, coastal: info.coastal, name, arch, nearestId: info.nearest.id } });
   return null;
 }
 export const nextCityName = (g) => CITY_NAMES.find((n) => !g.usedNames.includes(n)) || `New City ${g.usedNames.length + 1}`;
@@ -818,7 +907,7 @@ function completeProject(g, p) {
     g.gridLevel++; logEv(g, `National grid upgraded to level ${g.gridLevel}.`, 'good');
   } else if (p.kind === 'city') {
     const s = p.site, id = 'c' + g.nextId++;
-    const city = makeCity(id, { name: s.name, arch: s.arch, x: s.x, y: s.y, pop: 25000, edu: 0.4, housing: 1.6, newBonus: 12, buildings: s.arch === 'port' ? { port: 1 } : {} });
+    const city = makeCity(id, { name: s.name, arch: s.arch, x: s.x, y: s.y, cell: s.cell ?? null, coastal: s.coastal, pop: 25000, edu: 0.4, housing: 1.6, newBonus: 12, buildings: s.arch === 'port' ? { port: 1 } : {} });
     const t = terrainAt(s.x, s.y);
     city.site = { wind: +(0.75 + rnd(g) * 0.5 + (city.coastal ? 0.25 : 0) + (t.mountain ? 0.1 : 0) - (t.forest > 0.3 ? 0.1 : 0)).toFixed(2), sun: +(0.85 + rnd(g) * 0.35 + (t.desert ? 0.1 : 0) - (t.forest > 0.3 ? 0.05 : 0)).toFixed(2), hydro: t.nearRiver ? +(0.5 + rnd(g) * 0.9).toFixed(2) : t.nearLake ? +(0.3 + rnd(g) * 0.4).toFixed(2) : 0, geo: t.volcanic ? rnd(g) < 0.6 : t.mountain ? rnd(g) < 0.3 : rnd(g) < 0.04 };
     const ch = s.arch === 'energy' ? 0.55 : 0.18, size = { minerals: [2500, 12000], cement: [15000, 60000], ore: [8000, 30000], coal: [6000, 25000], oil: [20000, 80000], gas: [3000, 9000], uranium: [100, 300], timber: [8000, 30000], copper: [2500, 9000] };
@@ -1023,6 +1112,7 @@ export function tick(g, dt = 1) {
 
   X.econTick(g, dt, { rnd: () => rnd(g), logEv, immigMult: 1 + PO.reformEff(g, 'immigMult') });
   WD.worldTick(g, dt, { rnd: () => rnd(g), logEv });
+  AT.atlasTick(g, dt, { rnd: () => rnd(g), logEv });
   PO.politicsTick(g, dt, { rnd: () => rnd(g), logEv, onElection: (v) => PA.onElection(g, v) });
   if (RG.isRepublic(g)) PA.parlTick(g, dt, { rnd: () => rnd(g), logEv });
   RG.regimeTick(g, dt, { rnd: () => rnd(g), logEv });
@@ -1035,7 +1125,7 @@ export function tick(g, dt = 1) {
   DS.disastersTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g) });
   SC.societyTick(g, dt, { rnd: () => rnd(g), logEv, ubi: PO.reformEff(g, 'ubi'), interior: PA.mEff(g, 'interior'), crimeCut: techMult(g, 'crime') + PO.reformEff(g, 'crime') });
   HO.hostTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g) });
-  ML.milTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g), annex: (foe) => annexTerritory(g, foe), retake: (foe) => { const h = CP.heldFrom(g, foe).pop(); if (h) loseProvince(g, h.id, `${WD.COUNTRIES[foe].name} retakes it after our defeat.`); } });
+  ML.milTick(g, dt, { rnd: () => rnd(g), logEv, CL: costLevel(g), captureHex: (cell, free) => captureHexAct(g, cell, free), annex: (foe) => annexTerritory(g, foe), retake: (foe) => { const h = CP.heldFrom(g, foe).pop(); if (h) loseProvince(g, h.id, `${WD.COUNTRIES[foe].name} retakes it after our defeat.`); } });
   compute(g);
   HS.recordHistory(g);
 
@@ -1325,7 +1415,7 @@ export function applyAction(g, a) {
   if (a.type === 'budget') { g.budget[a.key] = a.v; return null; }
   if (a.type === 'hostbid') return HO.bid(g, a.id, costLevel(g));
   if (a.type === 'ceasefire') return ceasefireAct(g);
-  if (a.type === 'arms') return ML.buyEq(g, a.key, costLevel(g));
+  if (a.type === 'arms') return ML.buyEqN(g, a.key, a.qty || 1, costLevel(g));
   if (a.type === 'recruit') return ML.recruit(g, a.key, costLevel(g));
   if (a.type === 'defense') return DS.buyDefense(g, a.key, costLevel(g));
   if (a.type === 'fundrate') return void DS.setContrib(g, a.v);
@@ -1347,6 +1437,7 @@ function repair(g) {
   numberLinks(g);
   X.repairEcon(g, g.stats?.gdpAnnual || 0);
   WD.repairWorld(g);
+  AT.repairAtlas(g);
   PO.repairPolitics(g);
   TR.repairTour(g);
   TD.repairTrade(g);

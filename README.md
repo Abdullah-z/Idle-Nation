@@ -30,7 +30,8 @@ The whole simulation is plain JavaScript with a seeded random number generator, 
 | ⚡ **Energy and climate** | Coal, oil, gas, nuclear, wind, solar and hydro. Fuel deposits deplete, grids overload, and disasters strike. |
 | 💱 **Trade and money** | Import and export dozens of materials, free-trade deals and embargoes, a floating crown exchange rate, inflation and bank crises. |
 | 🏛️ **Three governments** | Republic, Kingdom or Planned state, each with its own rules for how you rule and how you fall. |
-| 🪖 **War and conquest** | Limited, province and total war goals, supply lines, garrisons and occupation unrest. |
+| 🪖 **Theatre wars** | Air, sea and land fronts with orders and reserves. Win the sky and sea to win the ground. Coalitions, blockades, overseas conquest. |
+| 🌐 **A living world** | A hex atlas of 25 countries. They form blocs, fight, annex and collapse on their own, and send embargoes, price shocks and refugees your way. |
 | 💳 **Sovereign debt** | Bonds, credit ratings from CCC to AAA, IMF programmes and the risk of default. |
 | 🚀 **Space programme** | Satellites, a spaceport, the Moon and Mars. |
 | 🏆 **Legacy** | Achievements and a legacy grade that scores your whole rule. |
@@ -113,7 +114,8 @@ src/
 │   ├── trade.js        world prices, budget flows
 │   ├── parliament.js   seats, bills, cabinet, crises
 │   ├── regime.js       kingdom and planned-state rules
-│   ├── military.js     wars, goals, supply, occupation
+│   ├── military.js     arsenal, theatre wars, goals, supply
+│   ├── atlas.js        world map, blocs, AI wars, world events
 │   ├── debt.js         bonds, ratings, IMF
 │   ├── space.js        launch programmes
 │   ├── advice.js       advisor alerts and one-tap actions
@@ -149,7 +151,6 @@ The full version history lives in the game's main menu and in [`src/changelog.js
 
 ## Ideas for the future
 
-- Living neighbour AIs and world events (embargoes, chip shortages, wars) that react to your government type
 - Espionage and sabotage
 - Migration and refugees
 - A guided tutorial and richer tooltips
