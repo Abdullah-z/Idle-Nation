@@ -5,9 +5,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 
 export const GOALS = {
-  limited: { name: 'Limited war', win: 50, land: 0, rep: 1.8, drain: 4, desc: 'Punish them and make them pay. Easier to win, reparations only, no land.' },
-  province: { name: 'Take a province', win: 70, land: 1, rep: 1, drain: 5, desc: 'Fight on until their nearest province falls.' },
-  total: { name: 'Total war', win: 85, land: 2, rep: 0.6, drain: 7, desc: 'Break them and take two provinces. Long, hard on supplies, and the occupation is heavy.' },
+  war: { name: 'War', win: 80, land: 0, rep: 1.2, drain: 5, desc: 'Fight on until the enemy capital falls, a quarter of their land is taken, or their lines collapse.' },
 };
 export const WGIDS = Object.keys(GOALS);
 

@@ -88,6 +88,12 @@ function CityList({ g, city, onPick }) {
   );
 }
 
+function CityName({ g, city, act }) {
+  const [edit, setEdit] = React.useState(false), [v, setV] = React.useState('');
+  if (!edit) return <h3>{city.name} <button className="btn sm ghost" title="Rename this city" aria-label="Rename city" onClick={() => { setV(city.name); setEdit(true); }}>✏️</button></h3>;
+  const save = () => { act((g2) => E.renameCity(g2, city.id, v)); setEdit(false); };
+  return (<div className="row" style={{ gap: 6 }}><input className="sel" value={v} maxLength={24} autoFocus aria-label="City name" onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(false); }} /><button className="btn sm" onClick={save}>Save</button><button className="btn sm ghost" onClick={() => setEdit(false)}>Cancel</button></div>);
+}
 export function CityPanel({ g, city, act, onPick }) {
   if (!city) return <div className="stack"><CityList g={g} city={city} onPick={onPick} /><div className="card quiet">Pick a city above, or tap one on the map, to see its population, resources and build options.</div></div>;
   const d = city.d, A = ARCH[city.arch], s = d.slotsUsed;
@@ -98,7 +104,7 @@ export function CityPanel({ g, city, act, onPick }) {
       <div className="card">
         <div className="city-head">
           <span className="bigicon" style={{ background: A.color }}>{A.icon}</span>
-          <div><h3>{city.name}</h3><div className="muted">{A.name} · {E.tierOf(d.pop)}</div></div>
+          <div><CityName g={g} city={city} act={act} /><div className="muted">{A.name} · {E.tierOf(d.pop)}</div></div>
         </div>
         <div className="muted small">{A.blurb}</div>
       </div>

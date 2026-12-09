@@ -408,6 +408,8 @@ const EXTRA_TOWNS = {
   brasilda: ['Porto Verde', 'Solis', 'Alvorada'],
   varnak: ['Krasnograd', 'Zelen', 'Sever'],
 };
+// stable: based on the original map, so capturing a town never makes its name reappear elsewhere
+const origCells = (id) => { const k = ATLAS_IDS.indexOf(id), o = geo().owner0, out = []; for (let i = 0; i < o.length; i++) if (o[i] === k) out.push(i); return out; };
 export function enemyCityAt(g, cell) {
   const o = g?.atlas?.owner?.[cell];
   if (!(o > 0)) return null;
@@ -419,7 +421,7 @@ export function enemyCityAt(g, cell) {
   if (cell === capitalCell(id)) {
     return { name: CAP_NAMES[id] || `${k.name} City`, arch, pop: Math.round(clamp(160000 + k.gdp * 700, 140000, 950000)), cap: true, coastal };
   }
-  const list = regionsOf(g, id).filter((c) => c !== capitalCell(id));
+  const list = origCells(id).filter((c) => c !== capitalCell(id));
   const idx = list.indexOf(cell);
   const extras = EXTRA_TOWNS[id];
   if (extras && idx >= 0 && idx < extras.length && (idx % 2 === 0 || list.length <= extras.length * 2)) {

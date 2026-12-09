@@ -1,11 +1,32 @@
 // Newest first. Each entry: version, title, list of changes.
-export const VERSION = 'v49';
+export const VERSION = 'v52';
 export const CHANGELOG = [
+  { v: 'v52', title: 'Procurement fund: the staff buy the kit', items: [
+    'New Procurement fund in the Military tab. Set a monthly allocation and the general staff buy the equipment the forces lack most, in the air, at sea or on land. Pick a priority (balanced, air power, navy, army) and top up the fund in a crisis.',
+    'Kit bought through the fund is cheaper when you own the plant that makes it, so building arms plants now pays off.',
+    'The defence advisor no longer tells you to import tanks one by one. It asks for a procurement budget, says which branch is the weakest link, and offers a one-tap approval. In a war with an empty fund it offers an emergency top-up.',
+    'Buying unit by unit in the Arsenal still works.',
+  ] },
+  { v: 'v51', title: 'One kind of war, enemies that bleed', items: [
+    'The three war goals (limited, province, total) are gone. There is one war: you win by taking the enemy capital, a quarter of their land, or by building enough pressure; you lose if the front collapses.',
+    'Enemy forces now erode in each theatre as you out-fight them, and recover slowly. The War room shows what is left of their air, sea and land forces, enemy dead, and hexes taken.',
+    'Capturing a town no longer makes the enemy found a new town with the same name. Town names stay tied to the original map.',
+    'Rename any city: press the pencil next to its name in the City tab.',
+    'Capturing an enemy capital ends the state: every remaining hex and town of that country falls to Aurelia at once and the war is won.',
+  ] },
+  { v: 'v50', title: 'One map, hex-by-hex conquest', items: [
+    'The world map and the national map are now one: the same hex atlas you pan across holds your cities, roads and rail when you zoom in. The old separate national map is gone.',
+    'Wars now target a specific enemy hex. Pick a border or coastal hex (or click it on the map), then capture it once the front line and supply allow. Hexes across the sea need sea control for a landing.',
+    'Enemy hexes can hold cities. Capture one and you take the whole city, population included, with a road link to your network. Empty hexes become free plots for new cities.',
+    'Land is now counted from the atlas: free plots are the hexes you own that do not yet hold a city, so every conquest adds room to grow.',
+    'Disasters are gentler and fairer: exposure follows real terrain (rivers, coasts, mountains, forests, deserts), there is a quiet first 18 months and a cooldown between events, and earthquakes no longer scale with warming.',
+    'Arms purchases honour the quantity slider in advisor one-tap fixes.',
+  ] },
   { v: 'v49', title: 'World map by default, cities on hexes', items: [
     'The main map is now the world map, centred on Aurelia and its neighbours. Click a country for its relations, diplomacy and a shortcut to the war planner.',
     'Zoom right into Aurelia (or click it, or press the city button) to open the detailed national map with roads, rail, cities and buildings. The globe button or zooming out takes you back to the world.',
     'New cities must be founded on a hexagon: the national map now has a hex lattice of 85 land hexes, one city per hex. While placing, free hexes glow green and foreign land red. Land is now a limited, countable resource.',
-    'Hexes of the neighbours cannot be built on until you win them in war. Conquering them hex by hex is the next step.',
+    'Hexes of the neighbours cannot be built on until you win them in war.',
   ] },
   { v: 'v48', title: 'A living world and theatre wars', items: [
     'New World map: 25 countries on five continents and island groups, drawn as a hex atlas you can pan and zoom. Colour it by country, bloc or relations with Aurelia. Ten new nations, from the steppe power Varnak to the chip island Taikoo.',

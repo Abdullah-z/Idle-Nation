@@ -677,11 +677,20 @@ export function queueUpgrade(g, cityId, what) {
   return null;
 }
 export const declareWarAct = (g, foe, goal, targetCell = null) => { if (g.mil.war) return 'Already at war'; if (!RG.isRepublic(g)) return ML.declareWar(g, { rnd: () => rnd(g), logEv }, foe || ML.rivalId(), goal || 'province', targetCell); return PA.draft(g, { kind: 'war', foe: foe || ML.rivalId(), goal: goal || 'province', targetCell }) || 'War resolution drafted: Parliament must vote.'; };
+export const setProcAct = (g, patch) => ML.setProc(g, patch);
 export const joinBlocAct = (g, id) => AT.joinBloc(g, id, costLevel(g));
 export const leaveBlocAct = (g) => AT.leaveBloc(g);
 export const setOrderAct = (g, th, o) => ML.setOrder(g, th, o);
 export const setAllocAct = (g, th, v) => ML.setAlloc(g, th, v);
 export const ceasefireAct = (g) => ML.ceasefire(g, { rnd: () => rnd(g), logEv }, costLevel(g));
+export function renameCity(g, id, name) {
+  const c = cityById(g, id), n = String(name || '').trim().replace(/\s+/g, ' ');
+  if (!c) return 'Unknown city';
+  if (n.length < 2 || n.length > 24) return 'Names need 2 to 24 characters.';
+  if (g.cities.some((x) => x.id !== id && x.name.toLowerCase() === n.toLowerCase())) return 'Another city already has that name.';
+  g.usedNames = g.usedNames.filter((x) => x !== c.name); g.usedNames.push(n);
+  c.name = n; return null;
+}
 export function setTargetHexAct(g, cell) {
   const w = g.mil?.war; if (!w) return 'Not at war';
   const o = g.atlas?.owner?.[cell], foeId = o > 0 ? AT.ATLAS_IDS[o] : null;
@@ -692,7 +701,7 @@ export function setTargetHexAct(g, cell) {
   w.targetCell = cell;
   return null;
 }
-export function captureHexAct(g, cellArg = null, free = false) {
+export function captureHexAct(g, cellArg = null, free = false, quiet = false) {
   const w = g.mil?.war; if (!free && !w) return 'Not at war';
   const cell = cellArg ?? w?.targetCell;
   if (cell == null) return 'Select a target enemy hex first.';
@@ -710,6 +719,7 @@ export function captureHexAct(g, cellArg = null, free = false) {
     w.targetCell = null;
   }
   const ec = AT.enemyCityAt(g, cell);
+  if (w && !free) { w.caps = (w.caps || 0) + 1; if (cell === AT.capitalCell(foeId)) w.capital = true; }
   g.atlas.owner[cell] = 0;
   g.atlas.colonies = (g.atlas.colonies || 0) + 1;
   g.threat = Math.min(95, g.threat + 3);
@@ -729,10 +739,16 @@ export function captureHexAct(g, cellArg = null, free = false) {
     if (near) { g.links.push(mkLink(near.id, id)); numberLinks(g); }
     logEv(g, `🏴 Captured ${name} from ${WD.COUNTRIES[foeId].name}! The city is now under Aurelian control.`, 'good');
   } else {
-    logEv(g, `🏴 Captured a hex from ${WD.COUNTRIES[foeId].name}. It is now a free land plot for a new city.`, 'good');
+    if (!quiet) logEv(g, `🏴 Captured a hex from ${WD.COUNTRIES[foeId].name}. It is now a free land plot for a new city.`, 'good');
   }
 
-  if (AT.regionsOf(g, foeId).length === 0) {
+  // taking the capital means taking the whole country: every remaining hex and town falls
+  if (cell === AT.capitalCell(foeId) && !quiet) {
+    const rest = AT.regionsOf(g, foeId); for (const c2 of rest) captureHexAct(g, c2, true, true);
+    logEv(g, `🏛️ The fall of ${WD.COUNTRIES[foeId].name}'s capital ends the state. All ${rest.length + 1} of its regions are now Aurelian.`, 'good');
+    if (w) w.capital = true;
+  }
+  if (AT.regionsOf(g, foeId).length === 0 && g.atlas.a[foeId].alive) {
     g.atlas.a[foeId].alive = false;
     logEv(g, `🏳️ ${WD.COUNTRIES[foeId].name} has lost all territory!`, 'good');
   }
@@ -1415,6 +1431,7 @@ export function applyAction(g, a) {
   if (a.type === 'budget') { g.budget[a.key] = a.v; return null; }
   if (a.type === 'hostbid') return HO.bid(g, a.id, costLevel(g));
   if (a.type === 'ceasefire') return ceasefireAct(g);
+  if (a.type === 'procure') return ML.setProc(g, { rate: a.rate, lump: a.lump });
   if (a.type === 'arms') return ML.buyEqN(g, a.key, a.qty || 1, costLevel(g));
   if (a.type === 'recruit') return ML.recruit(g, a.key, costLevel(g));
   if (a.type === 'defense') return DS.buyDefense(g, a.key, costLevel(g));

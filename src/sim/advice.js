@@ -4,7 +4,7 @@ import { GIDS, GAMES, metFrac, reqs, bidFee, winChance } from './hosting.js';
 import { PROVINCES } from './geo.js';
 import { PROGRAMS, SIDS, isDone, unlocked } from './space.js';
 import { debtGDP, rating, bondYield, imfAvailable, marketOpen, interest } from './debt.js';
-import { rivalId, isOverseas, foeStrength, canRecruit, cost as milCost, rawPower, EQUIP, canBuyEq, eqCost, plants as armsPlants } from './military.js';
+import { rivalId, procNeeds, procSuggest, isOverseas, foeStrength, canRecruit, cost as milCost, rawPower, EQUIP, canBuyEq, eqCost, plants as armsPlants } from './military.js';
 import { COUNTRIES } from './world.js';
 import { planProgress, planPace } from './regime.js';
 import { DEFENSE, hazards, defCost, KINDS, riskMult } from './disasters.js';
@@ -32,7 +32,7 @@ export function extraAdvice(g, add, H) {
       if (low) add('interior', P[low[0]] < 18 ? 'critical' : 'warn', 'party:' + low[0], `${low[1]} are turning on you (mood ${Math.round(P[low[0]])}). Below 15 for five months and the politburo removes you.`, low[0] === 'army' ? { label: `Reward the army (${fmtM(R * 1.2)})`, type: 'regime', op: 'army' } : low[0] === 'hard' ? { label: 'Purge cadres', type: 'regime', op: 'purge' } : { label: 'Cultural thaw', type: 'regime', op: 'thaw' });
     }
   }
-  H.rivalId = rivalId; H.isOverseas = isOverseas; H.foeStrength = foeStrength; H.canRecruit = canRecruit; H.milCost = milCost; H.rawPower = rawPower; H.debtGDP = debtGDP; H.debtRating = rating; H.bondYield = bondYield; H.imfAvailable = imfAvailable; H.marketOpen = marketOpen; H.debtInterest = interest; H.SPACE = PROGRAMS; H.SPACE_IDS = SIDS; H.spaceDone = isDone; H.spaceUnlocked = unlocked; H.COUNTRIES = COUNTRIES; H.PROVINCES = PROVINCES;
+  H.rivalId = rivalId; H.procNeeds = procNeeds; H.procSuggest = procSuggest; H.isOverseas = isOverseas; H.foeStrength = foeStrength; H.canRecruit = canRecruit; H.milCost = milCost; H.rawPower = rawPower; H.debtGDP = debtGDP; H.debtRating = rating; H.bondYield = bondYield; H.imfAvailable = imfAvailable; H.marketOpen = marketOpen; H.debtInterest = interest; H.SPACE = PROGRAMS; H.SPACE_IDS = SIDS; H.spaceDone = isDone; H.spaceUnlocked = unlocked; H.COUNTRIES = COUNTRIES; H.PROVINCES = PROVINCES;
   Object.assign(H, { GIDS, GAMES, metFrac, reqs, bidFee, winChance });
   H.DEFENSE = DEFENSE; H.hazards = hazards; H.defCost = defCost; H.KINDS = KINDS; H.riskMult = riskMult;
   const cs = g.cities, R = g.R, s = g.stats;
@@ -151,20 +151,14 @@ export function extraAdvice(g, add, H) {
     }
     if (R.milUpkeep > 0.14 * R.revenue) add('finance', 'info', 'milcost', `The armed forces cost ${fmtM(R.milUpkeep)} a month, ${Math.round((R.milUpkeep / Math.max(1, R.revenue)) * 100)}% of revenue.`);
     if (ml.ready < 35 && H.rawPower(g) > 10) add('defense', 'info', 'ready', `Readiness is only ${Math.round(ml.ready)}. Units fight poorly without a defense budget behind them.`);
-    { // equipment: import now or build the plants to make it
-      const foe2 = ml.war?.foe || rivalId(), Q2 = foe2 ? foeStrength(g, foe2) : 0, gap = Q2 - g.defense, CLx = H.CL ?? 1;
-      if (foe2 && gap > 0 && (ml.war || g.world.c[foe2].rel < -10)) {
-        const kit = ['jet', 'tank', 'drone', 'sam'].filter((k) => !canBuyEq(g, k)).sort((a, b) => eqCost(a, CLx, !!ml.war) / EQUIP[a].power - eqCost(b, CLx, !!ml.war) / EQUIP[b].power)[0];
-        if (kit) {
-          const E = EQUIP[kit], unit = eqCost(kit, CLx, !!ml.war);
-          const cap = E.max ? Math.max(1, E.max - (ml.eq[kit] || 0)) : 100;
-          const needed = Math.min(cap, Math.max(1, Math.ceil(gap / E.power)));
-          const afford = Math.floor(g.treasury / unit);
-          const qty = afford >= 1 ? Math.min(needed, afford) : needed;
-          const btnLabel = afford >= 1 && afford < needed
-            ? `Import ${qty} of ${needed} ${E.name.toLowerCase()} (${fmtM(qty * unit)})`
-            : `Import ${qty} ${E.name.toLowerCase()} (${fmtM(qty * unit)})`;
-          add('defense', ml.war ? 'warn' : 'info', 'arms', `Our defense trails ${H.COUNTRIES[foe2].name} by about ${Math.round(gap)} points — roughly ${needed} ${E.name.toLowerCase()} (${E.power} power each) would close the gap. Equipment can be imported now at a premium, or built cheaper at home once we own the plant.${armsPlants(g, E.maker) ? '' : ' Our ' + E.maker.replace(/works|plant/, ' plant') + ' is not built yet.'}`, { label: btnLabel, type: 'arms', key: kit, qty });
+    { // the defence staff ask for a procurement budget instead of asking you to buy kit
+      const P = ml.proc, needs = H.procNeeds(g), top = needs[0], CLx = H.CL ?? 1, sug = H.procSuggest(g, CLx);
+      const name = { air: 'air force', sea: 'navy', land: 'army' };
+      if (top && top.gap > 2 && sug > 0 && (ml.war || g.threat > 25 || g.defense < g.threat * 1.2)) {
+        if ((P?.rate || 0) < sug * 0.8) {
+          add('defense', ml.war ? 'warn' : 'info', 'arms', `The general staff say the ${name[top.t]} is the weakest link (strength ${Math.round(top.have)} against ${Math.round(top.want)} needed). They ask for a procurement budget of ${fmtM(sug)} a month and will buy the equipment themselves, cheaper where we own the plants.`, { label: `Approve ${fmtM(sug)}/month`, type: 'procure', rate: sug });
+        } else if (ml.war && (P?.fund || 0) < 60 && g.treasury > 400) {
+          add('defense', 'warn', 'armslump', `The procurement fund is nearly empty in the middle of a war. An emergency top-up of $300M lets the staff replace losses.`, { label: 'Top up $300M', type: 'procure', lump: 300 });
         }
       }
     }

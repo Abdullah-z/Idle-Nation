@@ -79,7 +79,7 @@ export function toggleCoalition(g, f) {
 export function stance(g, bill, f) {
   if (bill.kind === 'reform') return clamp(REFORMS[bill.id].fac[f] ?? 0, -45, 45);
   if (bill.kind === 'tax') { const k = (bill.v - g.taxRate) / 0.03; return clamp(k * ({ business: -34, nats: -12, labor: 6, liberals: 4, greens: 2 }[f]), -50, 25); }
-  if (bill.kind === 'war') { const hot = g.threat > 60 ? 14 : 0, soft = (bill.foe && bill.foe !== 'tessaly' ? -14 : 0) + (bill.goal === 'total' ? -8 : bill.goal === 'limited' ? 6 : 0); return soft + ({ nats: 38, business: -18, liberals: -34, labor: -14, greens: -30 }[f]) + hot; }
+  if (bill.kind === 'war') { const hot = g.threat > 60 ? 14 : 0, soft = (bill.foe && bill.foe !== 'tessaly' ? -14 : 0) + 0; return soft + ({ nats: 38, business: -18, liberals: -34, labor: -14, greens: -30 }[f]) + hot; }
   return 0;
 }
 export function yesProb(g, bill, f) {
@@ -91,7 +91,7 @@ export function projection(g, bill) {
   const yes = sum(rows.map((r) => r.seats * r.p));
   return { rows, yes, pass: yes > TOTAL / 2, margin: yes - TOTAL / 2 };
 }
-const billName = (g, b) => (b.kind === 'reform' ? REFORMS[b.id].name : b.kind === 'tax' ? `Raise income tax to ${Math.round(b.v * 100)}%` : `Declaration of war on ${COUNTRIES[b.foe || 'tessaly'].name} (${GOALS[b.goal || 'province'].name.toLowerCase()})`);
+const billName = (g, b) => (b.kind === 'reform' ? REFORMS[b.id].name : b.kind === 'tax' ? `Raise income tax to ${Math.round(b.v * 100)}%` : `Declaration of war on ${COUNTRIES[b.foe || 'tessaly'].name}`);
 export const nameOf = billName;
 
 export function draft(g, bill) {

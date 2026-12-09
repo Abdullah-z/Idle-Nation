@@ -31,13 +31,14 @@ export const EQUIP = {
 export const EIDS = Object.keys(EQUIP);
 export const IMPORT_MARKUP = 1.6, WAR_MARKUP = 2.2, LOCAL_SHARE = 0.55;
 
-export function initMil(g) { g.mil = { eq: {}, lines: {}, prog: {}, u: { inf: 0, arm: 0, navy: 0, air: 0 }, ready: 60, conscript: false, mobil: false, war: null, wars: [], cd: 0, support: 60, casualties: 0 }; repairMil(g); }
+export function initMil(g) { g.mil = { eq: {}, lines: {}, prog: {}, u: { inf: 0, arm: 0, navy: 0, air: 0 }, ready: 60, conscript: false, mobil: false, war: null, wars: [], cd: 0, support: 60, casualties: 0, proc: { rate: 0, fund: 0, focus: 'balanced', spent: 0, log: [] } }; repairMil(g); }
 export function repairMil(g) {
   if (!g.mil) return initMil(g);
   const m = g.mil; m.eq = m.eq || {}; m.lines = m.lines || {}; m.prog = m.prog || {}; for (const k of EIDS) { m.eq[k] ??= 0; m.lines[k] = { on: false, target: 0, ...(m.lines[k] || {}) }; m.prog[k] ??= 0; }
   m.u = { inf: 0, arm: 0, navy: 0, air: 0, ...(m.u || {}) };
-  if (m.war) { const w = m.war; w.air ??= 0; w.sea ??= 0; w.pressure ??= 0; w.enemies = w.enemies || [w.foe]; w.allies = w.allies || []; w.orders = { air: 'superiority', sea: 'control', land: 'attack', ...(w.orders || {}) }; w.alloc = { air: 25, sea: 20, land: 55, ...(w.alloc || {}) }; }
+  if (m.war) { const w = m.war; w.air ??= 0; w.sea ??= 0; w.ero = { air: 1, sea: 1, land: 1, ...(w.ero || {}) }; w.caps ??= 0; w.eDead ??= 0; w.goal = 'war'; w.pressure ??= 0; w.enemies = w.enemies || [w.foe]; w.allies = w.allies || []; w.orders = { air: 'superiority', sea: 'control', land: 'attack', ...(w.orders || {}) }; w.alloc = { air: 25, sea: 20, land: 55, ...(w.alloc || {}) }; }
   for (const k in m.u) m.u[k] = Math.round(m.u[k]); for (const k in m.eq) m.eq[k] = Math.round(m.eq[k]); // older saves may hold fractions
+  m.proc = { rate: 0, fund: 0, focus: 'balanced', spent: 0, log: [], ...(m.proc || {}) };
   m.wars = m.wars || []; m.ready ??= 60; m.cd ??= 0; m.support ??= 60; m.casualties ??= 0;
 }
 
@@ -107,7 +108,7 @@ export function enemyStrength(g, w) {
   const out = { air: 0, sea: 0, land: 0 };
   w.enemies.forEach((id, i) => { const p = aiPower(g, id) * (i === 0 ? 1 : 0.7) * (1 + (w.months > 24 ? 0.05 : 0)), pr = theatreProfile(g, id); for (const t of ['air', 'sea', 'land']) out[t] += p * pr[t]; });
   const red = 1 - clamp(0.01 * (w.pressure || 0), 0, 0.4);
-  for (const t in out) out[t] *= red;
+  for (const t in out) out[t] *= red * (w.ero?.[t] ?? 1);
   return out;
 }
 export function setOrder(g, th, ord) { const w = g.mil.war; if (!w) return 'Not at war'; if (!ORDERS[th]?.[ord]) return 'Unknown order'; w.orders[th] = ord; return null; }
@@ -123,17 +124,17 @@ function endWar(g, ctx, result, text) {
   ctx.logEv(g, text, result === 'won' ? 'good' : 'bad');
   return k;
 }
-export function declareWar(g, ctx, foeId, goal = 'province', targetCell = null) {
+export function declareWar(g, ctx, foeId, goal = 'war', targetCell = null) {
   const foe = foeId || rivalId(), m = g.mil;
   if (m.war) return 'Already at war';
   if (!foe || !COUNTRIES[foe]) return 'No enemy';
   if (!isAlive(g, foe)) return 'That country no longer exists.';
-  beginWar(g, ctx, foe, true, GOALS[goal] ? goal : 'province', targetCell);
+  beginWar(g, ctx, foe, true, 'war', targetCell);
   return null;
 }
-function beginWar(g, ctx, foe, byUs, goal = 'province', targetCell = null) {
+function beginWar(g, ctx, foe, byUs, goal = 'war', targetCell = null) {
   const m = g.mil, c = g.world.c[foe], co = coalitions(g, foe, byUs, ctx.rnd);
-  m.war = { foe, f: 0, months: 0, dead: 0, byUs, cd: 0, goal, targetCell, supply: 75, air: 0, sea: 0, pressure: 0, enemies: co.enemies, allies: co.allies, orders: { air: 'superiority', sea: 'control', land: 'attack' }, alloc: { air: 25, sea: 20, land: 55 } };
+  m.war = { foe, f: 0, months: 0, dead: 0, byUs, cd: 0, goal, targetCell, supply: 75, air: 0, sea: 0, pressure: 0, enemies: co.enemies, allies: co.allies, ero: { air: 1, sea: 1, land: 1 }, caps: 0, capital: false, eDead: 0, orders: { air: 'superiority', sea: 'control', land: 'attack' }, alloc: { air: 25, sea: 20, land: 55 } };
   for (const id of co.enemies) { const e = g.world.c[id]; e.deal = 'embargo'; e.rel = Math.min(e.rel, -60); e.talks = 0; }
   m.support = byUs ? (foe === rivalId() ? 45 : 38) : 75;
   if (byUs && foe !== rivalId()) { for (const id of Object.keys(COUNTRIES)) if (!co.enemies.includes(id)) g.world.c[id].rel = Math.max(-100, g.world.c[id].rel - 6); g.threat = Math.min(95, g.threat + 6); }
@@ -157,6 +158,7 @@ export const warScore = (w) => 0.6 * (w.f || 0) + 0.2 * (w.air || 0) + 0.2 * (w.
 export function milTick(g, dt, ctx) {
   const m = g.mil, em = (r) => 1 - Math.pow(1 - r, dt);
   produceTick(g, dt, ctx);
+  procTick(g, dt, ctx);
   const readyT = clamp(25 + 55 * g.budget.defense + (m.mobil ? 20 : 0) + (m.war ? 10 : 0), 15, 100);
   m.ready += (readyT - m.ready) * em(0.08);
   m.cd = Math.max(0, m.cd - dt);
@@ -177,12 +179,12 @@ export function milTick(g, dt, ctx) {
   }
   const w = m.war, foe = w.foe, c = g.world.c[foe];
   w.enemies = w.enemies.filter((x) => isAlive(g, x));
-  if (!w.enemies.includes(foe)) { // the main enemy was annexed by someone else: the war fizzles out
+  if (!w.enemies.includes(foe) && !w.capital) { // the main enemy was annexed by someone else: the war fizzles out
     endWar(g, ctx, 'draw', `🕊️ ${COUNTRIES[foe].name} no longer exists as a state. The war ends.`); return;
   }
   const over = isOverseas(g, foe), a = clamp(w.air / 100, -1, 1), s = clamp(w.sea / 100, -1, 1);
   w.months += dt; w.cd = Math.max(0, w.cd - dt);
-  const G = GOALS[w.goal] || GOALS.province;
+  const G = GOALS.war;
   w.supply = clamp((w.supply ?? 75) - G.drain * dt * (1 + 0.8 * Math.max(0, -s) + (a < -0.3 ? 0.2 : 0)) * (w.orders.sea === 'escort' ? 0.6 : 1), 0, 100);
   const S = theatreStrength(g), Q = enemyStrength(g, w), o = w.orders, rt = Math.sqrt(dt);
   // air and sea control
@@ -210,6 +212,12 @@ export function milTick(g, dt, ctx) {
   const R = { inf: rLand, arm: rLand, navy: rSea, air: rAir }, RE = { tank: rLand, missile: rLand * 2.5, jet: rAir, sam: rAir, drone: rAir * 2.5, destroyer: rSea, sub: rSea, carrier: rSea * 0.5 };
   for (const k of UIDS) m.u[k] = lose(Math.round(m.u[k]), m.u[k] * 0.012 * R[k] * dt);
   for (const k of EIDS) m.eq[k] = lose(Math.round(m.eq[k]), m.eq[k] * 0.014 * RE[k] * dt);
+  // the enemy bleeds too: the more we out-fight them in a theatre, the faster their forces erode (they rebuild slowly)
+  w.ero = w.ero || { air: 1, sea: 1, land: 1 };
+  const Qb = { air: Q.air / (w.ero.air || 1), sea: Q.sea / (w.ero.sea || 1), land: Q.land / (w.ero.land || 1) };
+  for (const t of ['air', 'sea', 'land']) { const ours = clamp(S[t] / Math.max(1, Qb[t]), 0.25, 3); w.ero[t] = clamp(w.ero[t] - 0.016 * dt * ours * (t === 'land' && o.land === 'defend' ? 0.6 : 1) + 0.004 * dt, 0.3, 1); }
+  w.eDead = (w.eDead || 0) + Qb.land * 3 * dt * clamp(S.land / Math.max(1, Qb.land), 0.3, 3);
+  for (const id of w.enemies) { const e = g.world.c[id]; e.gdp *= 1 - 0.002 * dt; e.stab = Math.max(3, e.stab - 0.12 * dt); }
   const dead = personnel(g) * 0.004 * rLand * dt + 80 * dt + (a < -0.3 ? -a * 450 * dt : 0);
   w.dead += dead; m.casualties += dead;
   const city = g.cities[Math.floor(ctx.rnd() * g.cities.length)];
@@ -219,10 +227,10 @@ export function milTick(g, dt, ctx) {
   g.approval = clamp(g.approval + ((m.support - 50) / 50) * 0.5 * dt - 0.25 * dt, 0, 100);
   if (m.support <= 8 && w.months > 12 && Math.abs(w.f) < 70) { endWar(g, ctx, 'draw', `🕊️ War weariness forces an armistice with ${COUNTRIES[foe].name} after ${Math.round(w.months)} months.`); c.rel = -30; return; }
   const landed = PROVINCES.some((x) => x.nation === foe);
-  if (w.f >= G.win || (w.goal === 'limited' && w.pressure >= 22)) {
+  if (w.f >= G.win || w.pressure >= 22 || w.capital || (w.caps || 0) >= Math.max(3, Math.ceil(0.25 * (g.atlas.base[foe] || 8)))) {
     const reps = Math.round((150 + ctx.rnd() * 250) * Math.max(0.85, ctx.CL) * G.rep * (1 + 0.15 * (w.enemies.length - 1)));
     g.treasury += reps; g.approval = clamp(g.approval + 10, 0, 100); g.threat = Math.max(10, g.threat - 25);
-    const names = w.enemies.map((x) => COUNTRIES[x].name);
+    const names = [foe, ...w.enemies.filter((x) => x !== foe)].map((x) => COUNTRIES[x].name);
     const target = w.targetCell;
     endWar(g, ctx, 'won', `🏆 Victory over ${names[0]}${names.length > 1 ? ' and its allies' : ''}! They pay $${reps}M in reparations. The nation celebrates.`);
     if (target != null && g.atlas?.owner?.[target] > 0) ctx.captureHex?.(target, true);
@@ -295,6 +303,52 @@ function produceTick(g, dt, ctx) {
       m.prog[k] -= 1; m.eq[k] += 1;
       if (E.max || E.cost >= 80) ctx.logEv?.(g, `${E.icon} A new ${E.name.toLowerCase().replace(/s$/, '')} leaves the yard.`, 'good');
     }
+  }
+}
+
+
+// ---------------------------------------------------------------- procurement fund
+// The defence staff spend a monthly allocation on whatever the forces lack most, instead of the player buying kit unit by unit.
+export const FOCUS = { balanced: { name: 'Balanced', w: { air: 1, sea: 1, land: 1 } }, air: { name: 'Air power', w: { air: 1.8, sea: 0.7, land: 0.8 } }, sea: { name: 'Navy', w: { air: 0.7, sea: 1.8, land: 0.8 } }, land: { name: 'Army', w: { air: 0.8, sea: 0.7, land: 1.8 } } };
+const TIER = { air: ['jet', 'sam', 'drone'], sea: ['destroyer', 'sub', 'carrier'], land: ['tank', 'missile'] };
+export function desiredStrength(g) {
+  const w = g.mil.war, base = Math.max(g.threat * 1.3, 45), pr = { land: 0.5, air: 0.3, sea: 0.2 }, out = {};
+  const Q = w ? enemyStrength(g, w) : null;
+  for (const t of ['air', 'sea', 'land']) out[t] = Math.max(base * pr[t], Q ? Q[t] * 1.15 : 0);
+  return out;
+}
+export function procNeeds(g) {
+  const S = theatreStrength(g), D = desiredStrength(g), f = FOCUS[g.mil.proc?.focus || 'balanced'].w;
+  return ['air', 'sea', 'land'].map((t) => ({ t, have: S[t], want: D[t], gap: D[t] - S[t], score: (D[t] / Math.max(1, S[t])) * f[t] })).sort((a, b) => b.score - a.score);
+}
+const procPrice = (g, k, CL) => Math.round(EQUIP[k].cost * Math.max(0.85, CL) * (plants(g, EQUIP[k].maker) > 0 ? 0.75 : (g.mil.war ? WAR_MARKUP : IMPORT_MARKUP)));
+export function procPick(g, t, CL) {
+  return TIER[t].filter((k) => !canBuyEq(g, k)).sort((a, b) => procPrice(g, a, CL) / EQUIP[a].power - procPrice(g, b, CL) / EQUIP[b].power)[0] || null;
+}
+// total monthly allocation that would close the biggest gaps within about two years
+export function procSuggest(g, CL) {
+  const needs = procNeeds(g).filter((n) => n.gap > 2); if (!needs.length) return 0;
+  let cost = 0; for (const n of needs) { const k = procPick(g, n.t, CL); if (k) cost += (n.gap / EQUIP[k].power) * procPrice(g, k, CL) / 0.55; }
+  return Math.max(20, Math.min(600, Math.round(cost / 24 / 10) * 10));
+}
+export function setProc(g, patch) {
+  const P = g.mil.proc;
+  if (patch.rate !== undefined) P.rate = Math.max(0, Math.min(1000, Math.round(patch.rate)));
+  if (patch.focus && FOCUS[patch.focus]) P.focus = patch.focus;
+  if (patch.lump) { const a = Math.min(patch.lump, g.treasury); if (a <= 0) return 'No money in the treasury.'; g.treasury -= a; P.fund += a; }
+  return null;
+}
+function procTick(g, dt, ctx) {
+  const P = g.mil.proc; if (!P) return;
+  const pay = Math.min(P.rate * dt, Math.max(0, g.treasury)); g.treasury -= pay; P.fund += pay;
+  if (P.fund < 5) return;
+  for (let n = 0; n < 3; n++) {
+    const need = procNeeds(g).find((x) => x.gap > 1.5 && procPick(g, x.t, ctx.CL || 1)); if (!need) break;
+    const k = procPick(g, need.t, ctx.CL || 1), price = procPrice(g, k, ctx.CL || 1);
+    if (P.fund < price) break;
+    P.fund -= price; P.spent += price; g.mil.eq[k] += 1;
+    const e = P.log.find((x) => x.k === k && x.t > g.tick - 3); if (e) { e.n++; e.cost += price; } else P.log.unshift({ k, n: 1, cost: price, t: Math.round(g.tick * 10) / 10 });
+    if (P.log.length > 8) P.log.length = 8;
   }
 }
 
